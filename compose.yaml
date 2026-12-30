@@ -1,0 +1,265 @@
+# elpan-observability: a central server that receives what Elpan servers
+# emit (the telemetry contract: OTLP/HTTP push, one credential per server),
+# stores it, alerts on it, and probes every registered server from outside.
+#
+#   internet ──► caddy (TLS, per-server basic auth) ──► otelcol (gateway)
+#                                                          │
+#   blackbox, dnsbl (+ unbound) ◄── vmagent ──► victoriametrics ◄── vmalert ──► alertmanager
+#                                                          ▲
+#                                                       grafana
+#
+# Run it with ./obsctl (init, up, enroll, ...), not docker compose directly:
+# obsctl renders the registry (fleet.yaml) into the files the services read
+# (generated/) before they start. Docker Compose v2 or Podman with
+# docker-compose both work. Settings are in .env (see .env.example);
+# extensions go in local/ and compose.override.yaml (see README.md).
+
+name: elpan-observability
+
+x-service: &service
+    restart: always
+    networks: [obs]
+
+services:
+    # TLS for the one public name, the per-server credential on the OTLP
+    # path, Grafana on everything else. The only container with public ports.
+    caddy:
+        <<: *service
+        image: docker.io/library/caddy:2.11.7-alpine
+        ports:
+            - "80:80"
+            - "443:443"
+            - "443:443/udp"
+        environment:
+            DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+            ACME_EMAIL: ${ACME_EMAIL:-}
+        volumes:
+            - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+            - ./generated/caddy:/etc/caddy/generated:ro
+            - ./local/caddy:/etc/caddy/local:ro
+            - caddy-data:/data
+            - caddy-config:/config
+        mem_limit: 128m
+
+    # The gateway: the neutral boundary between the servers and the stores.
+    # Checks that each server reports under its own name, drops what the
+    # contract never sends, and forwards to VictoriaMetrics.
+    otelcol:
+        <<: *service
+        image: docker.io/otel/opentelemetry-collector-contrib:0.163.2
+        command: ["--config=/etc/otelcol/config.yaml"]
+        volumes:
+            - ./otelcol/config.yaml:/etc/otelcol/config.yaml:ro
+        mem_limit: 320m
+
+    victoriametrics:
+        <<: *service
+        image: docker.io/victoriametrics/victoria-metrics:v1.154.1
+        command:
+            - -storageDataPath=/storage
+            # a plain number is months: 13 lets a season be compared with last year's
+            - -retentionPeriod=${VM_RETENTION:-13}
+            # system.filesystem.usage -> system_filesystem_usage_bytes,
+            # elpan.server.id -> elpan_server_id: the names the rules use
+            - -opentelemetry.usePrometheusNaming
+            - -memory.allowedBytes=${VM_MEMORY_ALLOWED:-512MiB}
+            - -search.maxQueryDuration=60s
+            # Grafana's alerting pages list vmalert's rules through this
+            - -vmalert.proxyURL=http://vmalert:8880
+            - -httpListenAddr=:8428
+        ports:
+            - "${ADMIN_BIND:-127.0.0.1}:8428:8428"
+        volumes:
+            - vm-data:/storage
+        mem_limit: ${VM_MEM_LIMIT:-768m}
+
+    # The one pull in the design: the probes and the DNSBL checks, plus this
+    # box's own health.
+    vmagent:
+        <<: *service
+        image: docker.io/victoriametrics/vmagent:v1.154.1
+        command:
+            - -promscrape.config=/etc/vmagent/scrape.yaml
+            - -promscrape.fileSDCheckInterval=30s
+            - -remoteWrite.url=http://victoriametrics:8428/api/v1/write
+            - -remoteWrite.tmpDataPath=/vmagent-data
+            - -httpListenAddr=:8429
+        volumes:
+            - ./vmagent/scrape.yaml:/etc/vmagent/scrape.yaml:ro
+            - ./generated/vmagent:/etc/vmagent/generated:ro
+            - ./local/vmagent:/etc/vmagent/local:ro
+            - vmagent-data:/vmagent-data
+        mem_limit: 128m
+
+    vmalert:
+        <<: *service
+        image: docker.io/victoriametrics/vmalert:v1.154.1
+        command:
+            - -datasource.url=http://victoriametrics:8428
+            - -remoteWrite.url=http://victoriametrics:8428
+            - -remoteRead.url=http://victoriametrics:8428
+            - -notifier.url=http://alertmanager:9093
+            - -rule=/etc/vmalert/rules/*.yaml
+            - -rule=/etc/vmalert/local/*.yaml
+            - -evaluationInterval=30s
+            - -external.url=https://${DOMAIN}
+            - '-external.alert.source=explore?left={"datasource":"VictoriaMetrics","queries":[{"expr":{{.Expr|jsonEscape|queryEscape}},"refId":"A"}],"range":{"from":"now-6h","to":"now"}}'
+            - -httpListenAddr=:8880
+        ports:
+            - "${ADMIN_BIND:-127.0.0.1}:8880:8880"
+        volumes:
+            - ./vmalert/rules:/etc/vmalert/rules:ro
+            - ./local/vmalert:/etc/vmalert/local:ro
+        mem_limit: 64m
+
+    alertmanager:
+        <<: *service
+        image: docker.io/prom/alertmanager:v0.34.1
+        command:
+            - --config.file=/etc/alertmanager/alertmanager.yaml
+            - --storage.path=/alertmanager
+            # notification links lead to Grafana's alerting pages, where the
+            # Alertmanager data source shows alerts and silences
+            - --web.external-url=https://${DOMAIN}/alerting
+            - --web.route-prefix=/
+            - --cluster.listen-address=
+        ports:
+            - "${ADMIN_BIND:-127.0.0.1}:9093:9093"
+        volumes:
+            # local/alertmanager.yaml once you have written your receivers
+            - ${ALERTMANAGER_CONFIG:-./alertmanager/alertmanager.yaml}:/etc/alertmanager/alertmanager.yaml:ro
+            - ./local/alertmanager:/etc/alertmanager/local:ro
+            - alertmanager-data:/alertmanager
+        mem_limit: 64m
+
+    grafana:
+        <<: *service
+        image: docker.io/grafana/grafana:13.2.4
+        environment:
+            GF_SERVER_ROOT_URL: https://${DOMAIN}/
+            GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+            GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+            GF_USERS_ALLOW_SIGN_UP: "false"
+            GF_AUTH_ANONYMOUS_ENABLED: "false"
+            GF_ANALYTICS_REPORTING_ENABLED: "false"
+            GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+            GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+            GF_NEWS_NEWS_FEED_ENABLED: "false"
+            GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/elpan/fleet.json
+        volumes:
+            - ./grafana/provisioning:/etc/grafana/provisioning:ro
+            - ./grafana/dashboards:/var/lib/grafana/dashboards/elpan:ro
+            - ./local/grafana/dashboards:/var/lib/grafana/dashboards/local:ro
+            - grafana-data:/var/lib/grafana
+        mem_limit: 400m
+
+    blackbox:
+        <<: *service
+        image: docker.io/prom/blackbox-exporter:v0.29.1
+        command: ["--config.file=/etc/blackbox/blackbox.yaml"]
+        cap_add: [NET_RAW]    # ICMP
+        volumes:
+            - ./generated/blackbox:/etc/blackbox:ro
+        mem_limit: 64m
+
+    # A recursive resolver of our own, no forwarding: blocklists refuse
+    # queries that arrive through public or shared resolvers.
+    unbound:
+        <<: *service
+        build: ./unbound
+        image: localhost/elpan-observability-unbound:latest
+        volumes:
+            - ./unbound/unbound.conf:/etc/unbound/unbound.conf:ro
+            - ./local/unbound:/etc/unbound/local:ro
+        mem_limit: 96m
+
+    dnsbl:
+        <<: *service
+        build: ./tools
+        image: localhost/elpan-observability-tools:latest
+        command: ["dnsbl-exporter", "--lists=/etc/dnsbl/lists.yaml", "--targets=/etc/dnsbl/generated/targets.json"]
+        environment:
+            DNSBL_RESOLVER: unbound
+            DNSBL_INTERVAL: ${DNSBL_INTERVAL:-1800}
+            # the addresses outgoing mail moved to (elpan_mail_egress_address)
+            DNSBL_VM_URL: http://victoriametrics:8428
+            SPAMHAUS_DQS_KEY: ${SPAMHAUS_DQS_KEY:-}
+        volumes:
+            - ./dnsbl/lists.yaml:/etc/dnsbl/lists.yaml:ro
+            - ./generated/dnsbl:/etc/dnsbl/generated:ro
+        depends_on: [unbound]
+        mem_limit: 64m
+
+    # This box's own health, plus the registry (generated/node/fleet.prom)
+    node:
+        <<: *service
+        image: docker.io/prom/node-exporter:v1.12.1
+        command:
+            - --path.rootfs=/host
+            - --collector.textfile.directory=/textfile
+            - --no-collector.wifi
+        pid: host
+        volumes:
+            - /:/host:ro,rslave
+            - ./generated/node:/textfile:ro
+        mem_limit: 64m
+
+    # The reachability satellites' side (docs/satellite-protocol.md):
+    # registration, Caddy's forward_auth for them, their config and network
+    # lookups. Reads the registries; writes only state/satellite/.
+    satellite-api:
+        <<: *service
+        build: ./tools
+        image: localhost/elpan-observability-tools:latest
+        command: ["satellite-api"]
+        working_dir: /work
+        # the checkout's owner (obsctl sets these), so obsctl reads what it writes
+        user: "${OBS_UID:-0}:${OBS_GID:-0}"
+        environment:
+            DOMAIN: ${DOMAIN}
+            SATELLITE_REGISTRATION: ${SATELLITE_REGISTRATION:-open}
+            SATELLITE_ANDROID_LATEST: ${SATELLITE_ANDROID_LATEST:-}
+        volumes:
+            - .:/work:ro
+            - ./state/satellite:/work/state/satellite
+        mem_limit: 96m
+
+    # The stack's own satellite (`center`, reachability plan §2.5): the
+    # reference row of the matrix, measured from here with the same code as
+    # every other satellite. Off unless COMPOSE_PROFILES includes
+    # "satellite"; approve it once with ./obsctl satellite approve --center.
+    satellite-center:
+        image: ${SATELLITE_IMAGE:-ghcr.io/elpan-panel/elpan-satellite:latest}
+        profiles: [satellite]
+        restart: always
+        # the box's own network, as any satellite sees its own
+        network_mode: host
+        environment:
+            ELPAN_SATELLITE_ENDPOINT: https://${DOMAIN}
+            ELPAN_SATELLITE_KIND: center
+        volumes:
+            - satellite-center:/var/lib/elpan-satellite
+        mem_limit: 64m
+
+    # obsctl's helper: renders the registry, enrols servers. Not a service.
+    tools:
+        build: ./tools
+        image: localhost/elpan-observability-tools:latest
+        profiles: [tools]
+        restart: "no"
+        working_dir: /work
+        volumes:
+            - .:/work
+        networks: [obs]
+
+networks:
+    obs: {}
+
+volumes:
+    caddy-data: {}
+    caddy-config: {}
+    vm-data: {}
+    vmagent-data: {}
+    alertmanager-data: {}
+    grafana-data: {}
+    satellite-center: {}

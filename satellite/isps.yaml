@@ -1,0 +1,19 @@
+# ASN -> a short ISP name and the kind of line, for the Reachability
+# dashboard and the satellites' data budget (docs/satellite-protocol.md).
+# An ASN not listed here is still monitored: it shows as "AS<n> <org>" with
+# type unknown. This list only names things.
+#
+#   asn     the autonomous system (look it up, e.g. in DB-IP's ASN database)
+#   isp     the name the dashboard shows; several ASNs may share one
+#   type    fixed | mobile | unknown: mobile switches a satellite to its
+#           metered interval
+#   watch   keep this ISP covered: IspUncovered when no satellite reports
+#           from it while one is expected online
+#   page    a server unreachable from it pages instead of opening a ticket
+#
+# The shipped list is empty: which networks matter depends on where your
+# customers are. Put yours in local/satellite/isps.yaml (same format; the
+# later file wins per ASN), for example:
+#
+# - {asn: 64496, isp: Example Fiber, type: fixed, watch: true, page: true}
+# - {asn: 64511, isp: Example Mobile, type: mobile, watch: true}

@@ -1,0 +1,2722 @@
+{
+  "uid": "elpan-server",
+  "title": "Server",
+  "description": "Everything about one server.",
+  "tags": [
+    "elpan"
+  ],
+  "timezone": "utc",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "server",
+        "label": "Server",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "query": {
+          "query": "label_values(elpan_fleet_registered, elpan_server_id)",
+          "refId": "server"
+        },
+        "definition": "label_values(elpan_fleet_registered, elpan_server_id)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "elpan"
+      ],
+      "asDropdown": true,
+      "title": "Elpan",
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "name": "Alerts: ServerGone, AgentSilent",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"ServerGone|AgentSilent\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m"
+      },
+      {
+        "name": "Alerts: DiskFillingUp, DiskAlmostFull",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"DiskFillingUp|DiskAlmostFull\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            13
+          ]
+        }
+      },
+      {
+        "name": "Alerts: OomKills",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"OomKills\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            18
+          ]
+        }
+      },
+      {
+        "name": "Alerts: JournalHistoryShort",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"JournalHistoryShort\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            24
+          ]
+        }
+      },
+      {
+        "name": "Alerts: MailLoggerDeadLetters",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"MailLoggerDeadLetters\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            25
+          ]
+        }
+      },
+      {
+        "name": "Alerts: SecurityUpdatesPending",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"SecurityUpdatesPending\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            26
+          ]
+        }
+      },
+      {
+        "name": "Alerts: KernelRebootPending, UpdateCheckFailing",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"KernelRebootPending|UpdateCheckFailing\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            27
+          ]
+        }
+      },
+      {
+        "name": "Alerts: ProbeFailed",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"ProbeFailed\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            31
+          ]
+        }
+      },
+      {
+        "name": "Alerts: UserdbConnectionsRefused, UserdbConnectionsHigh",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"UserdbConnectionsRefused|UserdbConnectionsHigh\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            33
+          ]
+        }
+      },
+      {
+        "name": "Alerts: UserdbConnectionsRefused",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"UserdbConnectionsRefused\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            34
+          ]
+        }
+      },
+      {
+        "name": "Alerts: UserdbLongQuery",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"UserdbLongQuery\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            35
+          ]
+        }
+      },
+      {
+        "name": "Alerts: UserdbLockWaiters",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"UserdbLockWaiters\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            36
+          ]
+        }
+      },
+      {
+        "name": "Alerts: MessengerFailed, MessengerBacklog",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"MessengerFailed|MessengerBacklog\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            38
+          ]
+        }
+      },
+      {
+        "name": "Alerts: MailDeferredGrowing",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"MailDeferredGrowing\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            39
+          ]
+        }
+      },
+      {
+        "name": "Alerts: AuthBruteForce",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "red",
+        "expr": "ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",alertname=~\"AuthBruteForce\",elpan_server_id=~\"$server\"}",
+        "titleFormat": "{{alertname}}",
+        "textFormat": "{{elpan_server_id}} {{severity}}",
+        "useValueForTime": false,
+        "step": "1m",
+        "filter": {
+          "exclude": false,
+          "ids": [
+            40
+          ]
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Agent",
+      "description": "",
+      "targets": [
+        {
+          "expr": "max(last_over_time(up{job=\"node\",elpan_server_id=~\"$server\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "up",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Ping",
+      "description": "",
+      "targets": [
+        {
+          "expr": "max(last_over_time(probe_success{probe=\"icmp\",elpan_server_id=~\"$server\"}[3m]))",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "up",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 3,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Probes failing",
+      "description": "",
+      "targets": [
+        {
+          "expr": "count(last_over_time(probe_success{elpan_server_id=~\"$server\"}[3m]) == 0) or vector(0)",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Failed units",
+      "description": "",
+      "targets": [
+        {
+          "expr": "count(last_over_time(node_systemd_unit_state{state=\"failed\",elpan_server_id=~\"$server\"}[5m]) == 1) or vector(0)",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 9,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Firing alerts",
+      "description": "",
+      "targets": [
+        {
+          "expr": "count(last_over_time(ALERTS{alertstate=\"firing\",severity=~\"page|ticket\",elpan_server_id=~\"$server\"}[1m])) or vector(0)",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Version",
+      "description": "",
+      "targets": [
+        {
+          "expr": "max by (service_version) (last_over_time(up{job=\"node\",elpan_server_id=~\"$server\"}[1h]))",
+          "refId": "A",
+          "legendFormat": "{{service_version}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "name",
+        "colorMode": "none",
+        "graphMode": "none"
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 15,
+        "y": 0,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Uptime",
+      "description": "",
+      "targets": [
+        {
+          "expr": "max(last_over_time(system_uptime_seconds{elpan_server_id=~\"$server\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Host",
+      "id": 9,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "CPU",
+      "description": "",
+      "targets": [
+        {
+          "expr": "sum by (state) (rate(system_cpu_time_seconds_total{elpan_server_id=~\"$server\",state!=\"idle\"}[5m])) / scalar(count(count by (cpu) (system_cpu_time_seconds_total{elpan_server_id=~\"$server\"})))",
+          "refId": "A",
+          "legendFormat": "{{state}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 20,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Load",
+      "description": "",
+      "targets": [
+        {
+          "expr": "system_cpu_load_average_1m{elpan_server_id=~\"$server\"}",
+          "refId": "A",
+          "legendFormat": "1m",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        },
+        {
+          "expr": "system_cpu_load_average_5m{elpan_server_id=~\"$server\"}",
+          "refId": "B",
+          "legendFormat": "5m",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        },
+        {
+          "expr": "system_cpu_load_average_15m{elpan_server_id=~\"$server\"}",
+          "refId": "C",
+          "legendFormat": "15m",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 11,
+      "gridPos": {
+        "x": 8,
+        "y": 5,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory",
+      "description": "",
+      "targets": [
+        {
+          "expr": "sum by (state) (system_memory_usage_bytes{elpan_server_id=~\"$server\"})",
+          "refId": "A",
+          "legendFormat": "{{state}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 20,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 16,
+        "y": 5,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Filesystem used",
+      "description": "",
+      "targets": [
+        {
+          "expr": "1 - system_filesystem_usage_bytes{state=\"free\",elpan_server_id=~\"$server\"} / ignoring (state) sum without (state) (system_filesystem_usage_bytes{elpan_server_id=~\"$server\"})",
+          "refId": "A",
+          "legendFormat": "{{mountpoint}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 13,
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Disk I/O",
+      "description": "",
+      "targets": [
+        {
+          "expr": "sum by (device, direction) (rate(system_disk_io_bytes_total{elpan_server_id=~\"$server\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "{{device}} {{direction}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 14,
+      "gridPos": {
+        "x": 8,
+        "y": 13,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Paging / swap",
+      "description": "",
+      "targets": [
+        {
+          "expr": "sum by (state) (system_paging_usage_bytes{elpan_server_id=~\"$server\"})",
+          "refId": "A",
+          "legendFormat": "{{state}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 20,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 15,
+      "gridPos": {
+        "x": 16,
+        "y": 13,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Pressure: time waiting",
+      "description": "",
+      "targets": [
+        {
+          "expr": "rate(node_pressure_cpu_waiting_seconds_total{elpan_server_id=~\"$server\"}[5m])",
+          "refId": "A",
+          "legendFormat": "cpu",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        },
+        {
+          "expr": "rate(node_pressure_memory_waiting_seconds_total{elpan_server_id=~\"$server\"}[5m])",
+          "refId": "B",
+          "legendFormat": "memory",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        },
+        {
+          "expr": "rate(node_pressure_io_waiting_seconds_total{elpan_server_id=~\"$server\"}[5m])",
+          "refId": "C",
+          "legendFormat": "io",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 16,
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Network",
+      "description": "",
+      "targets": [
+        {
+          "expr": "sum by (device) (rate(node_network_receive_bytes_total{elpan_server_id=~\"$server\",device!~\"lo|veth.*\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "{{device}} in",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        },
+        {
+          "expr": "-sum by (device) (rate(node_network_transmit_bytes_total{elpan_server_id=~\"$server\",device!~\"lo|veth.*\"}[5m]))",
+          "refId": "B",
+          "legendFormat": "{{device}} out",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 17,
+      "gridPos": {
+        "x": 8,
+        "y": 21,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "OOM kills and processes",
+      "description": "",
+      "targets": [
+        {
+          "expr": "increase(node_vmstat_oom_kill{elpan_server_id=~\"$server\"}[1h])",
+          "refId": "A",
+          "legendFormat": "OOM kills / h",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        },
+        {
+          "expr": "sum by (state) (node_processes_state{elpan_server_id=~\"$server\"})",
+          "refId": "B",
+          "legendFormat": "processes {{state}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 18,
+      "gridPos": {
+        "x": 16,
+        "y": 21,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Units and containers",
+      "id": 19,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Failed units",
+      "description": "",
+      "targets": [
+        {
+          "expr": "last_over_time(node_systemd_unit_state{state=\"failed\",elpan_server_id=~\"$server\"}[5m]) == 1",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "name",
+                "type"
+              ]
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": []
+      },
+      "id": 20,
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "table",
+      "title": "Container health",
+      "description": "",
+      "targets": [
+        {
+          "expr": "last_over_time(elpan_podman_container_healthy{elpan_server_id=~\"$server\"}[5m])",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "container",
+                "Value"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "Value": "Healthy"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Healthy"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "unhealthy",
+                        "color": "red"
+                      },
+                      "1": {
+                        "text": "healthy",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": []
+      },
+      "id": 21,
+      "gridPos": {
+        "x": 8,
+        "y": 30,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "table",
+      "title": "Scrape jobs (up)",
+      "description": "",
+      "targets": [
+        {
+          "expr": "max by (job) (last_over_time(up{elpan_server_id=~\"$server\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "job",
+                "Value"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "Value": "Up"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Up"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "down",
+                        "color": "red"
+                      },
+                      "1": {
+                        "text": "up",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": []
+      },
+      "id": 22,
+      "gridPos": {
+        "x": 16,
+        "y": 30,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Journal: share of its budget",
+      "description": "",
+      "targets": [
+        {
+          "expr": "elpan_journal_disk_bytes{elpan_server_id=~\"$server\"} / on (elpan_server_id) elpan_journal_budget_bytes{elpan_server_id=~\"$server\"}",
+          "refId": "A",
+          "legendFormat": "journal",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 23,
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Journal: history kept",
+      "description": "Age of the oldest entry in the persistent system journal (JournalHistoryShort).",
+      "targets": [
+        {
+          "expr": "time() - elpan_journal_oldest_entry_timestamp_seconds{elpan_server_id=~\"$server\"}",
+          "refId": "A",
+          "legendFormat": "oldest entry",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 24,
+      "gridPos": {
+        "x": 8,
+        "y": 38,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Mail logger dead letters",
+      "description": "",
+      "targets": [
+        {
+          "expr": "elpan_mail_logger_dead_letters{elpan_server_id=~\"$server\"}",
+          "refId": "A",
+          "legendFormat": "{{stream}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 25,
+      "gridPos": {
+        "x": 16,
+        "y": 38,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "OS updates pending",
+      "description": "",
+      "targets": [
+        {
+          "expr": "elpan_os_updates_pending{elpan_server_id=~\"$server\"}",
+          "refId": "A",
+          "legendFormat": "all",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        },
+        {
+          "expr": "elpan_os_security_updates_pending{elpan_server_id=~\"$server\"}",
+          "refId": "B",
+          "legendFormat": "security",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 26,
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Kernel reboot and update check",
+      "description": "How long a newer kernel has waited for a reboot (absent when none does, and in containers), and the age of the last successful update check.",
+      "targets": [
+        {
+          "expr": "time() - elpan_kernel_pending_since_timestamp_seconds{elpan_server_id=~\"$server\"}",
+          "refId": "A",
+          "legendFormat": "newer kernel waiting",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        },
+        {
+          "expr": "time() - (elpan_os_updates_last_check_timestamp_seconds{elpan_server_id=~\"$server\"} > 0)",
+          "refId": "B",
+          "legendFormat": "since last update check",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 27,
+      "gridPos": {
+        "x": 12,
+        "y": 45,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "row",
+      "title": "From outside",
+      "id": 28,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Probes",
+      "description": "",
+      "targets": [
+        {
+          "expr": "last_over_time(probe_success{elpan_server_id=~\"$server\"}[3m])",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "expr": "last_over_time(probe_duration_seconds{elpan_server_id=~\"$server\"}[3m])",
+          "refId": "B",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "expr": "(last_over_time(probe_ssl_earliest_cert_expiry{elpan_server_id=~\"$server\"}[10m]) - time()) / 86400",
+          "refId": "C",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "instance",
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "pattern": "^(instance|probe 1|module 1|Value #.)$"
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "probe 1": "Probe",
+              "module 1": "Module",
+              "instance": "Target",
+              "Value #A": "Up",
+              "Value #B": "Duration",
+              "Value #C": "Cert days"
+            },
+            "indexByName": {
+              "probe 1": 0,
+              "instance": 1
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Up"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "down",
+                        "color": "red"
+                      },
+                      "1": {
+                        "text": "up",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cert days"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 3
+                    },
+                    {
+                      "color": "green",
+                      "value": 14
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": []
+      },
+      "id": 29,
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "table",
+      "title": "DNSBL",
+      "description": "Since: when our checks first saw the current listing, after last seeing the target clear (to within 10 minutes; a listing older than the stored history shows its first sample). The lists do not say when they listed an address.",
+      "targets": [
+        {
+          "expr": "last_over_time(dnsbl_listed{elpan_server_id=~\"$server\"}[35m])",
+          "refId": "A",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "expr": "((tlast_over_time((count_over_time(dnsbl_listing{elpan_server_id=~\"$server\"}[10m]) unless count_over_time(dnsbl_listing{elpan_server_id=~\"$server\"}[15m] offset 10m))[400d:10m]) or tfirst_over_time(dnsbl_listing{elpan_server_id=~\"$server\"}[400d])) and last_over_time(dnsbl_listing{elpan_server_id=~\"$server\"}[35m])) * 1000",
+          "refId": "B",
+          "legendFormat": "__auto",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "target_kind",
+                "target",
+                "list",
+                "Value #A",
+                "listing",
+                "Value #B"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "target_kind": "Kind",
+              "target": "Target",
+              "list": "List",
+              "Value #A": "Listed",
+              "listing": "Listing",
+              "Value #B": "Since"
+            },
+            "indexByName": {
+              "target_kind": 0,
+              "target": 1,
+              "list": 2,
+              "Value #A": 3,
+              "listing": 4,
+              "Value #B": 5
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Listed"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "clear",
+                        "color": "green"
+                      },
+                      "1": {
+                        "text": "LISTED",
+                        "color": "red"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Kind"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Since"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Listed",
+            "desc": true
+          }
+        ]
+      },
+      "links": [
+        {
+          "title": "DNSBL dashboard",
+          "url": "/d/elpan-dnsbl/dnsbl?var-server=${server}&${__url_time_range}"
+        }
+      ],
+      "id": 30,
+      "gridPos": {
+        "x": 12,
+        "y": 53,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Probe duration",
+      "description": "",
+      "targets": [
+        {
+          "expr": "probe_duration_seconds{elpan_server_id=~\"$server\"}",
+          "refId": "A",
+          "legendFormat": "{{probe}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 31,
+      "gridPos": {
+        "x": 0,
+        "y": 63,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "row",
+      "title": "User databases",
+      "id": 32,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 70,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Tenant connections",
+      "description": "The tenants' client connections on each userdb instance, and how many they share (the admin's reserved slots apart).",
+      "targets": [
+        {
+          "expr": "max by (userdb_instance) (userdb_connections{elpan_server_id=~\"$server\"})",
+          "refId": "A",
+          "legendFormat": "{{userdb_instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        },
+        {
+          "expr": "max by (userdb_instance) (userdb_connections_limit{elpan_server_id=~\"$server\"})",
+          "refId": "B",
+          "legendFormat": "{{userdb_instance}} limit",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 33,
+      "gridPos": {
+        "x": 0,
+        "y": 71,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Connections refused",
+      "description": "MariaDB's refusals for max_connections, per 5 min. PostgreSQL counts none: there the connections reaching their limit is the sign.",
+      "targets": [
+        {
+          "expr": "sum by (userdb_instance) (increase(mysql_connection_errors_total{job=\"mariadb-userdb\",error=\"max_connections\",elpan_server_id=~\"$server\"}[5m]))",
+          "refId": "A",
+          "legendFormat": "{{userdb_instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 34,
+      "gridPos": {
+        "x": 6,
+        "y": 71,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Oldest running statement",
+      "description": "How long the oldest running statement of a tenant has run.",
+      "targets": [
+        {
+          "expr": "max by (userdb_instance) (userdb_statement_oldest_seconds{elpan_server_id=~\"$server\"})",
+          "refId": "A",
+          "legendFormat": "{{userdb_instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 35,
+      "gridPos": {
+        "x": 12,
+        "y": 71,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Statements waiting for a lock",
+      "description": "",
+      "targets": [
+        {
+          "expr": "max by (userdb_instance) (userdb_lock_waiters{elpan_server_id=~\"$server\"})",
+          "refId": "A",
+          "legendFormat": "{{userdb_instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 36,
+      "gridPos": {
+        "x": 18,
+        "y": 71,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Panel",
+      "id": 37,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Messenger streams",
+      "description": "",
+      "targets": [
+        {
+          "expr": "elpan_messenger_stream_length{elpan_server_id=~\"$server\"}",
+          "refId": "A",
+          "legendFormat": "{{transport}} length",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        },
+        {
+          "expr": "elpan_messenger_stream_pending{elpan_server_id=~\"$server\"}",
+          "refId": "B",
+          "legendFormat": "{{transport}} pending",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        },
+        {
+          "expr": "sum(elpan_messenger_failed_messages{elpan_server_id=~\"$server\"})",
+          "refId": "C",
+          "legendFormat": "failed",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 38,
+      "gridPos": {
+        "x": 0,
+        "y": 80,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Mail queue",
+      "description": "",
+      "targets": [
+        {
+          "expr": "elpan_mail_queue_messages{elpan_server_id=~\"$server\"}",
+          "refId": "A",
+          "legendFormat": "{{mta}} {{queue}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 39,
+      "gridPos": {
+        "x": 8,
+        "y": 80,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Failed sign-ins (10 min window)",
+      "description": "",
+      "targets": [
+        {
+          "expr": "elpan_auth_login_failures_recent{elpan_server_id=~\"$server\"}",
+          "refId": "A",
+          "legendFormat": "{{method}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 40,
+      "gridPos": {
+        "x": 16,
+        "y": 80,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      }
+    }
+  ]
+}

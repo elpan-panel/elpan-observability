@@ -1,0 +1,68 @@
+# Freshness of what a host's own jobs write as textfile metrics (README:
+# "Monitoring a host that is not an Elpan server"). Copy to local/vmalert/
+# on the central server, then ./obsctl up. Nothing here names a host or a
+# job: a job opts in by what it writes.
+#
+# The convention: at the end of every successful run a job writes, whole
+# (a temporary file, then mv), its own file in the textfile directory:
+#
+#   # TYPE task_last_success_timestamp_seconds gauge
+#   task_last_success_timestamp_seconds{task="mirror"} 1764900000
+#   # TYPE task_max_age_seconds gauge
+#   task_max_age_seconds{task="mirror"} 7200
+#
+# task names the job (any label but job, which is the scrape's); the second
+# gauge is how old its last success may get before it is late: two or three
+# of its intervals. A failed run writes nothing, so the timestamp ages.
+
+groups:
+  - name: local-freshness
+    interval: 1m
+    rules:
+      # The last success is older than the job says it may be
+      - alert: TaskStale
+        expr: |
+          (time() - last_over_time(task_last_success_timestamp_seconds[10m]))
+          > on (elpan_server_id, task)
+          last_over_time(task_max_age_seconds[10m])
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.task }} last succeeded {{ $value | humanizeDuration }} ago"
+
+      # The job's file is gone (or the textfile collector broke) while the
+      # host still reports: its series stopped. Clears a day after a job
+      # is removed on purpose.
+      - alert: TaskMetricsGone
+        expr: |
+          group by (elpan_server_id, task) (last_over_time(task_last_success_timestamp_seconds[1d]))
+          unless
+          group by (elpan_server_id, task) (last_over_time(task_last_success_timestamp_seconds[15m]))
+          and on (elpan_server_id) group by (elpan_server_id) (last_over_time(up{job="node"}[10m]) == 1)
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.task }} has reported no last success for 25 minutes"
+
+      # A file the host rewrites on every run whatever happens (podman.prom,
+      # every minute) has stopped changing: the script fails. node_exporter
+      # reports every file's mtime. An Elpan server's podman.prom (rewritten
+      # every 30 s by elpan-telemetry-textfile) is watched by this too.
+      - alert: TextfileStale
+        expr: time() - last_over_time(node_textfile_mtime_seconds{file=~".*/podman\\.prom"}[10m]) > 600
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.file }} has not been rewritten for {{ $value | humanizeDuration }}"
+
+      # A file node_exporter could not parse: its metrics are all missing
+      - alert: TextfileBroken
+        expr: last_over_time(node_textfile_scrape_error[10m]) == 1
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: node_exporter cannot read a textfile (its log says which)"

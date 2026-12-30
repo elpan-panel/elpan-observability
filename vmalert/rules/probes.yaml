@@ -1,0 +1,69 @@
+# The view from outside (central plan §4): public ports and certificates.
+
+groups:
+  - name: probes
+    interval: 30s
+    rules:
+      # Probes run every 60 s; three failures in a row
+      - alert: ProbeFailed
+        expr: max_over_time(probe_success{probe=~"panel|smtp|dns|imaps"}[3m]) == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.probe }} probe ({{ $labels.instance }}) failing for 3 minutes"
+      - alert: ProbeFailed
+        expr: max_over_time(probe_success{probe!~"panel|smtp|dns|imaps|icmp"}[3m]) == 0
+        for: 1m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.probe }} probe ({{ $labels.instance }}) failing for 3 minutes"
+
+      # Thresholds per server and severity come from the registry
+      # (cert_days in fleet.yaml, default 14 and 3 days), so a server on
+      # short-lived certificates can have its own.
+      - alert: CertificateExpiringSoon
+        expr: |
+          (last_over_time(probe_ssl_earliest_cert_expiry[10m]) - time())
+          < on (elpan_server_id) group_left
+          max by (elpan_server_id) (elpan_fleet_cert_warn_seconds{severity="ticket"})
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the certificate on {{ $labels.instance }} expires in {{ $value | humanizeDuration }}"
+      - alert: CertificateExpiringSoon
+        expr: |
+          (last_over_time(probe_ssl_earliest_cert_expiry[10m]) - time())
+          < on (elpan_server_id) group_left
+          max by (elpan_server_id) (elpan_fleet_cert_warn_seconds{severity="page"})
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the certificate on {{ $labels.instance }} expires in {{ $value | humanizeDuration }}"
+
+      # The panel's own view of every certificate it manages (telemetry
+      # plan §6, a notAfter timestamp per host): the renewal loop is what is
+      # watched
+      - alert: CertificateExpiringSoon
+        expr: |
+          (last_over_time(elpan_certificate_expiry_seconds[10m]) - time())
+          < on (elpan_server_id) group_left
+          max by (elpan_server_id) (elpan_fleet_cert_warn_seconds{severity="ticket"})
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the panel's certificate for {{ $labels.host }} expires in {{ $value | humanizeDuration }}"
+      - alert: CertificateExpiringSoon
+        expr: |
+          (last_over_time(elpan_certificate_expiry_seconds[10m]) - time())
+          < on (elpan_server_id) group_left
+          max by (elpan_server_id) (elpan_fleet_cert_warn_seconds{severity="page"})
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the panel's certificate for {{ $labels.host }} expires in {{ $value | humanizeDuration }}"

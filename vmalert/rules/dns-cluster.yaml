@@ -1,0 +1,106 @@
+# DNS clusters (package elpan-dns-cluster; elpan-issues plans/dns-cluster.md,
+# contract.md §11): the primary's collector pushes what its gateway, its
+# PowerDNS and every secondary say, under the cluster's own id. The clusters
+# that should be reporting are elpan_dns_cluster_registered (fleet.yaml,
+# dns_cluster: true), a family apart from the servers'.
+#
+# elpan_dnsc_canary_answering and the state come from the primary asking each
+# secondary's public addresses for the canary, so they need nothing of the
+# secondary but its answer.
+
+groups:
+  - name: dns-cluster
+    interval: 30s
+    rules:
+      # The one to get up for: the secondaries are the zones' only name
+      # servers. One still joining has never served, so it does not count.
+      - alert: DnsClusterAllSecondariesDown
+        expr: |
+          max by (elpan_server_id) (
+            max by (elpan_server_id, secondary) (elpan_dnsc_canary_answering)
+            unless on (elpan_server_id, secondary) (elpan_dnsc_secondary_state{state="joining"} == 1)
+          ) == 0
+        for: 3m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: no secondary answers, so none of the cluster's zones resolve"
+          description: "Query a secondary from another network first: if it answers, the primary cannot reach port 53 outside. If not, get any one of them to answer (on it, elpan-dnsc status): one is enough to serve every zone."
+
+      - alert: DnsClusterSecondaryDown
+        expr: max by (elpan_server_id, secondary, name) (elpan_dnsc_canary_answering) == 0
+        for: 3m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the secondary {{ $labels.name }} does not answer DNS queries"
+          description: "Resolvers wait for it before they ask another. On it, elpan-dnsc status says what is wrong; if it is gone for good, remove it on the cluster's web page (Secondaries) and from the zones' NS records."
+
+      # The gateway's states. Stale: an answer over 180 seconds behind the
+      # canary. Lost: the primary dropped its slot. It goes from one to the
+      # other and back while it tries to copy the database, so it is one alert.
+      - alert: DnsClusterSecondaryStale
+        expr: |
+          max by (elpan_server_id, secondary, name) (elpan_dnsc_secondary_state{state=~"stale|lost"}) == 1
+          unless on (elpan_server_id, secondary)
+          max by (elpan_server_id, secondary) (elpan_dnsc_canary_answering) == 0
+        for: 1m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the secondary {{ $labels.name }} serves old zones"
+          description: "Changes no longer reach it, usually because its tunnel is down, or one of its addresses does not answer: on it, elpan-dnsc status says which. Once it reaches the primary it catches up by itself, or copies the whole database again if it was away too long."
+
+      - alert: DnsClusterWalNearLimit
+        expr: |
+          max by (elpan_server_id, secondary, name) (
+            elpan_dnsc_slot_wal_kept_bytes / (elpan_dnsc_slot_wal_kept_bytes + elpan_dnsc_slot_wal_left_bytes)
+          ) > 0.7
+        for: 1m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value | humanizePercentage }} of the WAL limit is kept for {{ $labels.name }}"
+          description: "The secondary has been away for long. At 100 % the primary drops the WAL and the secondary has to copy the whole database again: bring it back before that, or remove it on the cluster's web page (Secondaries)."
+
+      # Nothing pushed is only an absence (fleet.yaml's comment)
+      - alert: DnsClusterPrimaryNotReporting
+        expr: |
+          max by (elpan_server_id) (elpan_dns_cluster_registered{enrolled="1"})
+          unless on (elpan_server_id)
+          max by (elpan_server_id) (max_over_time(up{job="dns-cluster-gateway"}[5m]))
+        for: 2m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the primary has pushed no metrics for 7 minutes"
+          description: "The secondaries go on serving, but members may be unable to change their zones, and nothing here would see a secondary fail. On the primary: systemctl status 'elpan-dns-cluster-primary-*', and journalctl -u elpan-dns-cluster-primary-otelcol for a push that is refused."
+
+      - alert: DnsClusterPrimaryPartDown
+        expr: |
+          label_replace(min by (elpan_server_id) (elpan_dnsc_powerdns_up) == 0, "part", "PowerDNS", "", "")
+          or
+          label_replace(min by (elpan_server_id) (elpan_dnsc_postgresql_up) == 0, "part", "PostgreSQL", "", "")
+          or
+          label_replace(min by (elpan_server_id) (up{job="dns-cluster-gateway"}) == 0, "part", "the gateway", "", "")
+        for: 2m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.part }} is down on the primary"
+          description: "The secondaries go on serving what they have, but no member can change a zone. On the primary: systemctl status 'elpan-dns-cluster-primary-*' and the log of the one that failed."
+
+      # A member asking for zones that are not its to have: a zone moved
+      # between servers, or a customer adding someone else's domain. A few are
+      # ordinary; a member's panel retries, so a real clash repeats.
+      - alert: DnsClusterRefusalsRising
+        expr: |
+          sum by (elpan_server_id, member, reason) (increase(elpan_dnsc_refusals_total{reason=~"owned|overlap"}[1h]))
+          * on (elpan_server_id, member) group_left (name)
+          (max by (elpan_server_id, member, name) (elpan_dnsc_member_zones) * 0 + 1)
+          > 5
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the member {{ $labels.name }} asked {{ $value | humanize }} times in an hour for zones it cannot have ({{ $labels.reason }})"
+          description: "The zones are another member's (owned), or above or below one (overlap); its own DNS errors name them. If a domain moved between servers, release the zone to it on the cluster's web page (Zones)."

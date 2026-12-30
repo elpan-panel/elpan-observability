@@ -1,0 +1,11 @@
+# Every minute (podman-health.service)
+[Unit]
+Description=Container health for node_exporter's textfile collector, every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

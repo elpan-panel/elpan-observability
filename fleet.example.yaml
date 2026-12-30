@@ -1,0 +1,47 @@
+# The fleet registry: one entry per Elpan server, or per host that is not
+# one (no panel; the second entry below). ./obsctl render turns it into the
+# gateway's credentials map, the probe and DNSBL targets and the Grafana
+# server list. Enrolling a server: add it here (on the server,
+# elpan-telemetry-fleet-entry prints its entry), ./obsctl enroll <id>, then
+# run the printed command on the server.
+
+- id: srv1                          # == elpan.server.id == the credential's name
+  panel: control.srv1.example       # the panel's public name (HTTPS probe);
+                                    # none on a host that is not an Elpan server
+  ips: [203.0.113.10, 2001:db8::10] # every public address: probes use the
+                                    # first, DNSBL checks all of them
+  ssh_port: 41222                   # randomized per server; the ssh probe
+  zone: srv1.example                # a zone it is authoritative for (SOA probe)
+  names: [mail.srv1.example]        # names it sends mail as (DNSBL)
+  # mail: mail.srv1.example         # the name the mail probes connect to;
+                                    # default the first of names, else panel
+  # sites:                          # web checks. A URL alone passes on any
+  #   - https://www.example.com/    # answer (200, 30x, 401, 403, 404); a
+  #   - url: https://api.example.com/v1/health   # mapping says what success
+  #     status: [200]               # is: status codes (default any 2xx), a
+  #     body: '"status":\s*"ok"'    # regex the body must match, and
+  #     follow_redirects: false     # whether to follow redirects (default no)
+  # skip: [pop3s]                   # probes not to run: panel smtp submission
+                                    # smtps imaps pop3s managesieve dns ssh icmp sites
+  # cert_days: [14, 3]              # certificate alerts at this many days left
+                                    # (ticket, page); lower for short-lived certs
+  # reach_skip: [http]              # satellite checks not to run: dns http https site
+  # reach_sites: [https://www.example.com/]  # hosted sites the satellites check by name
+  # reach_ips: [203.0.113.10]       # the addresses the satellites probe (default:
+                                    # all of ips); leave out ones that serve no web
+  tier: production
+
+# A host that is not an Elpan server (README: "Monitoring a host that is not
+# an Elpan server"): no panel, so no panel probe, no mail probes unless mail:
+# names one, and no satellite target (reach_* are refused).
+# - id: rigel
+#   ips: [203.0.113.20]
+#   ssh_port: 22
+#   names: [rigel.example.net]
+#   tier: production
+
+# A DNS cluster (README: "Watching a DNS cluster"): its primary pushes for
+# all of it. Only sites, tier and cert_days besides.
+# - id: tambora-dns
+#   dns_cluster: true
+#   tier: production

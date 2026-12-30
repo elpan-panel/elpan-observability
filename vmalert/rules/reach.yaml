@@ -1,0 +1,201 @@
+# Reachability from the customers' networks (reachability plan §4.3): what
+# the satellites report (docs/satellite-protocol.md), per ISP.
+#
+# A failure counts against a server only in rounds where the same satellite,
+# through the same ISP, reached its control (the central server's own ping):
+# a satellite whose line is down reports offline spans, not outages. Absence
+# never counts: only rounds that happened are judged.
+
+groups:
+  - name: reach-recording
+    interval: 30s
+    rules:
+      # A server's https result, from satellites whose own line was fine in
+      # that round (same satellite, same ISP, same address family)
+      - record: elpan:reach_https_success:healthy
+        expr: |
+          elpan_reach_success{check="https", elpan_net_isp!~"unattributed|"}
+          and on (elpan_satellite_id, elpan_net_isp, family)
+          (elpan_satellite_control_success == 1)
+
+  - name: reach
+    interval: 30s
+    rules:
+      # Every healthy round from an ISP failed for 10 minutes, at least 8
+      # recorded evaluations of them, while the center reaches the server
+      - alert: ReachabilityLostFromIsp
+        expr: |
+          (
+            max by (elpan_server_id, elpan_net_isp, family) (max_over_time(elpan:reach_https_success:healthy[10m])) == 0
+            and on (elpan_server_id, elpan_net_isp, family)
+            sum by (elpan_server_id, elpan_net_isp, family) (count_over_time(elpan:reach_https_success:healthy[10m])) >= 8
+          )
+          and on (elpan_server_id)
+          (max by (elpan_server_id) (max_over_time(probe_success{probe="panel"}[5m])) == 1)
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }} unreachable over {{ $labels.family }} from {{ $labels.elpan_net_isp }} for 10 minutes (reachable from the center)"
+      - alert: ReachabilityLostFromIsp
+        expr: |
+          (
+            max by (elpan_server_id, elpan_net_isp, family) (max_over_time(elpan:reach_https_success:healthy[10m])) == 0
+            and on (elpan_server_id, elpan_net_isp, family)
+            sum by (elpan_server_id, elpan_net_isp, family) (count_over_time(elpan:reach_https_success:healthy[10m])) >= 8
+          )
+          and on (elpan_server_id)
+          (max by (elpan_server_id) (max_over_time(probe_success{probe="panel"}[5m])) == 1)
+          and on (elpan_net_isp) (elpan_isp_watched{page="1"})
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }} unreachable over {{ $labels.family }} from {{ $labels.elpan_net_isp }} for 10 minutes (reachable from the center)"
+
+      # Half of the ISPs that had healthy rounds, or more (at least two)
+      - alert: ReachabilityLostWidely
+        expr: |
+          (
+            count by (elpan_server_id) (
+              max by (elpan_server_id, elpan_net_isp) (max_over_time(elpan:reach_https_success:healthy[10m])) == 0
+            )
+            / count by (elpan_server_id) (
+              max by (elpan_server_id, elpan_net_isp) (max_over_time(elpan:reach_https_success:healthy[10m]))
+            )
+          ) >= 0.5
+          and on (elpan_server_id)
+          count by (elpan_server_id) (
+            max by (elpan_server_id, elpan_net_isp) (max_over_time(elpan:reach_https_success:healthy[10m])) == 0
+          ) >= 2
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }} unreachable from {{ $value | humanizePercentage }} of the ISPs with satellites"
+
+      # The ISP's resolver answers something else for one of our names
+      - alert: DnsAnswerMismatch
+        expr: |
+          max by (elpan_server_id, target, elpan_net_isp) (
+            max_over_time(elpan_reach_result{check="dns", result=~"dns_mismatch|dns_nxdomain"}[30m])
+          ) == 1
+          unless on (elpan_server_id, target, elpan_net_isp)
+          max by (elpan_server_id, target, elpan_net_isp) (max_over_time(elpan_reach_success{check="dns"}[30m])) == 1
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_net_isp }}'s resolvers have answered wrong or NXDOMAIN for {{ $labels.target }} ({{ $labels.elpan_server_id }}) for 30 minutes"
+
+      # Something on port 80 answers in our place (a block page, an
+      # injected redirect, a transparent proxy)
+      - alert: HttpIntercepted
+        expr: |
+          max by (elpan_server_id, elpan_net_isp) (max_over_time(elpan_reach_result{check="http", result="http_body"}[30m])) == 1
+          unless on (elpan_server_id, elpan_net_isp)
+          max by (elpan_server_id, elpan_net_isp) (max_over_time(elpan_reach_success{check="http"}[30m])) == 1
+        labels:
+          severity: info
+        annotations:
+          summary: "plain HTTP to {{ $labels.elpan_server_id }} answered by something else on {{ $labels.elpan_net_isp }}"
+
+      # The edge refuses an ISP's satellites: a ban on a shared (CGNAT) address
+      - alert: EdgeRefusesIsp
+        expr: |
+          max by (elpan_server_id, elpan_net_isp) (max_over_time(elpan_reach_result{check="https", result="http_refused"}[15m])) == 1
+          unless on (elpan_server_id, elpan_net_isp)
+          max by (elpan_server_id, elpan_net_isp) (max_over_time(elpan_reach_success{check="https"}[15m])) == 1
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}'s edge refuses {{ $labels.elpan_net_isp }}'s satellites (a ban on a shared address?)"
+
+      # An ISP's median time to first byte at three times its own week
+      - alert: ReachLatencyHigh
+        expr: |
+          quantile by (elpan_server_id, elpan_net_isp) (0.5,
+            avg_over_time(elpan_reach_duration_seconds{check="https", phase="ttfb", elpan_net_isp!~"unattributed|"}[30m]))
+          > 3 * quantile by (elpan_server_id, elpan_net_isp) (0.5,
+            avg_over_time(elpan_reach_duration_seconds{check="https", phase="ttfb", elpan_net_isp!~"unattributed|"}[7d]))
+          and on (elpan_server_id, elpan_net_isp)
+          quantile by (elpan_server_id, elpan_net_isp) (0.5,
+            avg_over_time(elpan_reach_duration_seconds{check="https", phase="ttfb"}[30m])) > 0.2
+        for: 30m
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: time to first byte from {{ $labels.elpan_net_isp }} three times its usual"
+
+      # A satellite that should be online and is not (availability, plan §3.9)
+      - alert: SatelliteSilent
+        expr: |
+          (max by (elpan_satellite_id, kind, site, host) (elpan_satellite_registered{kind!="center"})
+            and on (elpan_satellite_id) (elpan_satellite_expected_online == 1))
+          unless on (elpan_satellite_id) (max by (elpan_satellite_id) (max_over_time(elpan_satellite_control_success[30m])) >= 0)
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "satellite {{ $labels.elpan_satellite_id }} ({{ $labels.site }}, {{ $labels.host }}) silent for 30 minutes while expected online"
+      - alert: SatelliteSilent
+        expr: |
+          max by (elpan_satellite_id) (elpan_satellite_registered{kind="center"})
+          unless on (elpan_satellite_id) (max by (elpan_satellite_id) (max_over_time(elpan_satellite_control_success[30m])) >= 0)
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "the center's own satellite {{ $labels.elpan_satellite_id }} has not reported for 30 minutes"
+
+      # Reporting, but its own line was down while expected online
+      - alert: SatelliteBlind
+        expr: |
+          max by (elpan_satellite_id) (sum_over_time(elpan_satellite_offline_seconds[30m])) > 1200
+          and on (elpan_satellite_id) (elpan_satellite_expected_online == 1)
+        labels:
+          severity: info
+        annotations:
+          summary: "satellite {{ $labels.elpan_satellite_id }}'s own line was down for {{ $value | humanizeDuration }} of the last 30 minutes"
+
+      # A watched ISP with nobody reporting from it, while a satellite last
+      # seen on it is expected online
+      - alert: IspUncovered
+        expr: |
+          max by (elpan_net_isp) (elpan_isp_watched)
+          and on (elpan_net_isp) (
+            max by (elpan_net_isp) (
+              (max by (elpan_satellite_id, elpan_net_isp) (count_over_time(elpan_satellite_control_success[7d])) > 0) * 0
+              + on (elpan_satellite_id) group_left max by (elpan_satellite_id) (elpan_satellite_expected_online)
+            ) == 1
+          )
+          unless on (elpan_net_isp) (max by (elpan_net_isp) (max_over_time(elpan_satellite_control_success[1h])) >= 0)
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "no satellite has reported from {{ $labels.elpan_net_isp }} for an hour while one is expected online"
+
+      # Waiting for ./obsctl satellite approve
+      - alert: SatellitePending
+        expr: time() - elpan_satellite_pending{conflict="0"} > 3600
+        labels:
+          severity: info
+        annotations:
+          summary: "satellite {{ $labels.device }} ({{ $labels.kind }}, {{ $labels.isp }}) waiting for approval for {{ $value | humanizeDuration }}"
+      - alert: SatellitePending
+        expr: elpan_satellite_pending{conflict="1"} > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "two boxes claim satellite device {{ $labels.device }}: a clone or an impostor (./obsctl satellite pending)"
+
+      # Running something other than the newest published satellite for two
+      # days: a docker run without updates, a Pi that cannot reach ghcr.io,
+      # an app not updated (satellite-api reads the newest versions every 10 minutes;
+      # the expression is grafana/build.py's SATELLITE_UP_TO_DATE)
+      - alert: SatelliteOutdated
+        expr: |
+          max by (elpan_satellite_id, elpan_satellite_version) ((label_replace(label_replace(topk by (elpan_satellite_id) (1, max by (elpan_satellite_id, elpan_satellite_version, elpan_satellite_kind) (tlast_over_time(elpan_satellite_control_success[1h]))) * 0 + 1, "track", "image", "elpan_satellite_kind", "oci|rpi|center"), "track", "android", "elpan_satellite_kind", "android") and on (elpan_satellite_version, track) label_replace(elpan_satellite_latest_version, "elpan_satellite_version", "$1", "version", "(.*)")) or (label_replace(label_replace(topk by (elpan_satellite_id) (1, max by (elpan_satellite_id, elpan_satellite_version, elpan_satellite_kind) (tlast_over_time(elpan_satellite_control_success[1h]))) * 0 + 1, "track", "image", "elpan_satellite_kind", "oci|rpi|center"), "track", "android", "elpan_satellite_kind", "android") * 0)) == 0
+        for: 48h
+        labels:
+          severity: info
+        annotations:
+          summary: "satellite {{ $labels.elpan_satellite_id }} runs {{ $labels.elpan_satellite_version }}, not the newest published"

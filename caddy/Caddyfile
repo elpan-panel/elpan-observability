@@ -1,0 +1,106 @@
+# The public face of the central server: one name, automatic TLS.
+#
+#   /v1/metrics   OTLP/HTTP from Elpan servers; basic auth, one account per
+#                 server (generated/caddy/fleet-users.caddy, rendered from
+#                 fleet.yaml and state/credentials by ./obsctl)
+#   /v1/*         refused: no logs or traces are taken (yet)
+#   /satellite/v1/register   reachability satellites ask to be let in
+#                 (unauthenticated, small; satellite-api)
+#   /satellite/v1/*          the approved satellites: basic auth checked by
+#                 satellite-api (approvals take effect without a reload);
+#                 metrics to the gateway's satellite pipeline, the rest to
+#                 satellite-api (docs/satellite-protocol.md)
+#   /.well-known/elpan/ping  the same ping every Elpan server answers: the
+#                 satellites' control target
+#   everything    Grafana
+#
+# Extend without editing this file: local/caddy/global/*.caddy is imported
+# into the global options (an ACME CA of your own, for instance), and
+# local/caddy/sites/*.caddy at the top level (another site).
+{
+	# the ACME account's email (ACME_EMAIL in .env), when set
+	import /etc/caddy/generated/global.caddy
+	# Caddy's own metrics, for vmagent, on the internal network only
+	metrics
+	admin localhost:2019
+	# the certificates Caddy obtains have P-384 keys, never P-256
+	# (elpan-issues plans/p256-removal.md, step 8)
+	key_type p384
+	import /etc/caddy/local/global/*.caddy
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	@otlp_metrics path /v1/metrics
+	handle @otlp_metrics {
+		basic_auth {
+			import /etc/caddy/generated/fleet-users.caddy
+		}
+		# The gateway compares this with elpan.server.id in the payload;
+		# whatever a client sent under this name is replaced.
+		request_header X-Elpan-Auth-User {http.auth.user.id}
+		reverse_proxy otelcol:4318
+	}
+
+	handle /v1/* {
+		respond "not accepted here" 404
+	}
+
+	# The satellites' control: the telemetry contract's ping (§5.5), so a
+	# satellite tells "my line is down" from "that server is down"
+	handle /.well-known/elpan/ping {
+		header Content-Type application/json
+		header Cache-Control no-store
+		header Access-Control-Allow-Origin *
+		@badnonce not expression `{query.n}.matches("^[A-Za-z0-9_-]{0,64}$")`
+		respond @badnonce "bad nonce" 400
+		respond `{"elpan":"ping","n":"{query.n}","addr":"","you":"{client_ip}","t":{time.now.unix}}
+` 200
+	}
+
+	handle /satellite/v1/register {
+		request_body {
+			max_size 4KB
+		}
+		reverse_proxy satellite-api:8080
+	}
+
+	handle /satellite/v1/* {
+		route {
+			# whatever a client sent under this name is replaced by
+			# satellite-api's answer, or the request is refused
+			request_header -X-Elpan-Auth-Satellite
+			forward_auth satellite-api:8080 {
+				uri /auth
+				copy_headers X-Elpan-Auth-Satellite
+			}
+			request_body {
+				max_size 4MB
+			}
+			handle /satellite/v1/metrics {
+				rewrite * /v1/metrics
+				reverse_proxy otelcol:4319
+			}
+			handle {
+				reverse_proxy satellite-api:8080
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy grafana:3000
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+# vmagent scrapes Caddy here; the port is not published
+:9180 {
+	metrics
+}
+
+import /etc/caddy/local/sites/*.caddy

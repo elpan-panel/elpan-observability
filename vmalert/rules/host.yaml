@@ -1,0 +1,242 @@
+# The server's own account of itself: units, containers, disk, memory
+# pressure (central plan §6). Names are the telemetry contract's (§5.2):
+# hostmetrics under OTel names, node_exporter's systemd/pressure/vmstat, the
+# elpan_* textfile families.
+
+groups:
+  - name: host
+    interval: 30s
+    rules:
+      # The units whose failure takes a customer-facing service down
+      - alert: UnitFailed
+        expr: |
+          last_over_time(node_systemd_unit_state{state="failed",name=~"elpan-(panel|panel-web|mail-in|mail-out|mail-local|nginx|dns|db)(@.*)?\\.service"}[5m]) == 1
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.name }} has failed"
+      - alert: UnitFailed
+        expr: |
+          last_over_time(node_systemd_unit_state{state="failed",name=~"elpan-.*|sshd\\.service|dovecot.*",name!~"elpan-.*-(maps|conf|config|reload|apply|confgen|rebuild)\\.service"}[5m]) == 1
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.name }} has failed"
+      # Any other unit the agent reports. An Elpan server reports only the
+      # names above (elpan-telemetry's node_exporter unit filter), so this
+      # is the generic agent's (examples/generic-host): every unit it is
+      # told to report (SYSTEMD_UNIT_INCLUDE, _EXCLUDE there).
+      - alert: UnitFailed
+        expr: |
+          last_over_time(node_systemd_unit_state{state="failed",name!~"elpan-.*|sshd\\.service|dovecot.*"}[5m]) == 1
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.name }} has failed"
+
+      # A failed oneshot assembler stays failed: the metrics-only trace of a
+      # bad config fragment. The confgen transformers (elpan-*-confgen,
+      # elpan-cron-rebuild) are oneshots too; UnitFailed above leaves out
+      # the same names
+      - alert: ConfigAssemblerFailed
+        expr: |
+          last_over_time(node_systemd_unit_state{state="failed",name=~"elpan-.*-(maps|conf|config|reload|apply|confgen|rebuild)\\.service"}[5m]) == 1
+        for: 2m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.name }} failed: a config fragment did not assemble"
+          description: "journalctl -u {{ $labels.name }} on the server says why."
+
+      # A service exporter the agent runs (node, unbound, postfix) answers, but the service behind it
+      # does not (a job is left out entirely when its service is not
+      # installed, so up == 0 always means something)
+      - alert: ExporterDown
+        expr: last_over_time(up{job!~"node|panel|probe|dnsbl|central-.*"}[5m]) == 0
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the {{ $labels.job }} scrape has failed for 10 minutes"
+      # The jobs the collector reads with its own receivers (elpan-telemetry
+      # >= 1.1.1: postgresql, mysql, redis, nginx, apache) have no up series:
+      # a receiver that cannot reach its service sends nothing that round.
+      # So: a job the server sent in the last day and not in the last 10
+      # minutes, while the server itself still reports (node's up). A
+      # service removed on purpose fires this until a day has passed.
+      # The userdb PostgreSQL and MariaDB instances each on their own
+      # (`userdb_instance`, elpan-telemetry 1.1.7 for PostgreSQL, 1.1.8 for
+      # MariaDB): postgres-18 silent while postgres-19 reports fires, and
+      # mariadb-12 beside mariadb-13 likewise; a retired instance fires for a
+      # day like a removed service. The first part keeps the job-wide check
+      # for series without the label (every other job, and the userdb jobs
+      # from before those versions, which are not silent while a labelled
+      # instance reports). elpan-issues plans/database-upgrade.md,
+      # plans/mariadb-13.md.
+      - alert: ReceiverSilent
+        expr: |
+          (
+            (
+              group by (elpan_server_id, job) (last_over_time({job=~"nginx|httpd|valkey|valkey-cache|postgres-system|postgres-userdb|mariadb-userdb", userdb_instance=""}[1d]))
+              unless
+              group by (elpan_server_id, job) (last_over_time({job=~"nginx|httpd|valkey|valkey-cache|postgres-system|postgres-userdb|mariadb-userdb"}[10m]))
+            )
+            or
+            (
+              group by (elpan_server_id, job, userdb_instance) (last_over_time({job=~"postgres-userdb|mariadb-userdb", userdb_instance!=""}[1d]))
+              unless
+              group by (elpan_server_id, job, userdb_instance) (last_over_time({job=~"postgres-userdb|mariadb-userdb", userdb_instance!=""}[10m]))
+            )
+          )
+          and on (elpan_server_id) group by (elpan_server_id) (last_over_time(up{job="node"}[10m]) == 1)
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: no {{ $labels.job }}{{ with $labels.userdb_instance }} ({{ . }}){{ end }} metrics for 20 minutes"
+          description: "The collector's receiver for {{ $labels.job }} reaches nothing: the service is down, or was removed (then this clears a day later)."
+      - alert: PanelScrapeFailing
+        expr: last_over_time(up{job="panel"}[5m]) == 0
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the panel's /metrics has failed for 10 minutes"
+
+      - alert: ContainerUnhealthy
+        expr: last_over_time(elpan_podman_container_healthy[5m]) == 0
+        for: 3m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: container {{ $labels.container }} is unhealthy"
+      # A container that should always run (restart policy always or
+      # unless-stopped) and does not. Elpan's containers are quadlets,
+      # watched through their systemd units instead; this family comes from
+      # the generic agent's podman-health.sh (examples/generic-host).
+      - alert: ContainerNotRunning
+        expr: last_over_time(elpan_podman_container_running[5m]) == 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: container {{ $labels.container }} is not running"
+
+      # Free space heading for zero within a day, on a filesystem already
+      # three quarters full
+      - alert: DiskFillingUp
+        expr: |
+          predict_linear(system_filesystem_usage_bytes{state="free"}[6h], 24 * 3600) < 0
+          and on (elpan_server_id, device, mountpoint)
+          (
+            system_filesystem_usage_bytes{state="free"}
+            / on (elpan_server_id, device, mountpoint) group_left
+            sum by (elpan_server_id, device, mountpoint) (system_filesystem_usage_bytes)
+          ) < 0.25
+        for: 30m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.mountpoint }} will be full within a day at the current rate"
+      - alert: DiskAlmostFull
+        expr: |
+          (
+            system_filesystem_usage_bytes{state="free"}
+            / on (elpan_server_id, device, mountpoint) group_left
+            sum by (elpan_server_id, device, mountpoint) (system_filesystem_usage_bytes)
+          ) < 0.1
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.mountpoint }} has less than 10% free"
+
+      # The journal budget moves with the tenant count (elpan-journal-budget),
+      # so only a ratio can be alerted on
+      - alert: JournalNearCap
+        expr: elpan_journal_disk_bytes / on (elpan_server_id) elpan_journal_budget_bytes > 0.9
+        for: 1h
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the journal is at {{ $value | humanizePercentage }} of its budget"
+
+      # The journal keeps much less history than its budget should hold: on
+      # one server journald deleted every archive for weeks with the disk looking
+      # healthy, and journald logs nothing when it vacuums. A server up for
+      # more than two days whose oldest system journal entry is younger than
+      # a day lost its history to something (a noisy unit, a full disk, a
+      # local override). The persistent journal outlives reboots, so a
+      # recent boot alone does not trip it.
+      - alert: JournalHistoryShort
+        expr: |
+          (time() - elpan_journal_oldest_entry_timestamp_seconds) < 86400
+          and on (elpan_server_id)
+          max by (elpan_server_id) (system_uptime_seconds) > 2 * 86400
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the journal keeps only {{ $value | humanizeDuration }} of history"
+          description: "journalctl --list-boots and ls -l /var/log/journal/*/ on the server show what is left; elpan_journal_archived_files says whether journald still keeps archives."
+
+      # OS updates and the pending kernel (the OS package's textfile drop-in,
+      # elpan-telemetry-dnf on RPM servers). The counts come from a check
+      # every 6 h and a recount after every package transaction, so they
+      # fall as soon as the server is updated.
+      - alert: SecurityUpdatesPending
+        expr: elpan_os_security_updates_pending > 0
+        for: 3d
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value | printf \"%.0f\" }} security updates have been pending for 3 days"
+          description: "dnf check-update --security on the server lists them."
+      # A newer kernel was installed and the server still runs the old one
+      # (left out in containers, whose kernel is the host's)
+      - alert: KernelRebootPending
+        expr: time() - elpan_kernel_pending_since_timestamp_seconds > 7 * 86400
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: a newer kernel has waited {{ $value | humanizeDuration }} for a reboot"
+      # The online check keeps failing (repositories unreachable, a broken
+      # repo file): the counts above are then as old as the last success.
+      # The unit does not fail on it, so this is the only trace.
+      - alert: UpdateCheckFailing
+        expr: |
+          time() - elpan_os_updates_last_check_timestamp_seconds > 86400
+          and elpan_os_updates_last_check_timestamp_seconds > 0
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the OS update check has not succeeded for {{ $value | humanizeDuration }}"
+          description: "journalctl -u elpan-telemetry-dnf-check on the server says why."
+      - alert: UpdateCheckFailing
+        expr: elpan_os_updates_last_check_timestamp_seconds == 0
+        for: 1d
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the OS update check has never succeeded"
+          description: "journalctl -u elpan-telemetry-dnf-check on the server says why."
+
+      - alert: OomKills
+        expr: increase(node_vmstat_oom_kill[1h]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value | printf \"%.0f\" }} OOM kills in the last hour"
+
+      - alert: PressureHigh
+        expr: rate(node_pressure_cpu_waiting_seconds_total[5m]) > 0.5
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: tasks waited for CPU {{ $value | humanizePercentage }} of the time for 15 minutes"

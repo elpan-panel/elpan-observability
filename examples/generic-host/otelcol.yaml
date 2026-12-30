@@ -1,0 +1,163 @@
+# The generic agent's Collector (compose.yaml): what an Elpan server's
+# elpan-telemetry sends about the host itself, from a host that is not one,
+# under the same names, so the central server's host rules and dashboards
+# apply. Not the Elpan services' jobs (panel, mail, databases): a host
+# without them has nothing to send there.
+#
+# What the gateway (otelcol/config.yaml in the central stack) requires, and
+# this file does:
+#   - basic auth with the enrolled id and its credential (Caddy checks it);
+#   - elpan.server.id on every resource, equal to that id (else every
+#     datapoint is dropped and counted: GatewayDroppedData);
+#   - no account, domain, mailbox or uid attribute on a datapoint (dropped);
+#   - no elpan.satellite.id, no elpan.reach.* or elpan.satellite.* metrics.
+
+extensions:
+  basicauth/push:
+    client_auth:
+      username: ${env:SERVER_ID}
+      password: ${env:CREDENTIAL}
+
+  # The sending queue survives a restart and an outage of the central
+  # server (a few hours of this host's output; queue_size below)
+  file_storage/queue:
+    directory: /var/lib/otelcol/queue
+    create_directory: true
+    timeout: 1s
+    compaction:
+      directory: /var/lib/otelcol/queue
+      on_start: true
+      on_rebound: true
+      rebound_needed_threshold_mib: 100
+      rebound_trigger_threshold_mib: 10
+
+receivers:
+  # Host metrics under the OTel names (system_cpu_*, system_memory_*,
+  # system_filesystem_*, system_uptime_seconds, ...): DiskFillingUp,
+  # DiskAlmostFull, the Fleet and Server dashboards. The host's / is
+  # mounted at /hostfs.
+  host_metrics:
+    root_path: /hostfs
+    collection_interval: 15s
+    scrapers:
+      cpu: {}
+      memory: {}
+      load: {}
+      paging: {}
+      processes:
+        metrics:
+          system.processes.count:
+            enabled: false
+      system: {}
+      disk:
+        exclude:
+          devices: ['^loop[0-9]+$', '^ram[0-9]+$', '^sr[0-9]+$', '^zram[0-9]+$']
+          match_type: regexp
+      filesystem:
+        include_virtual_filesystems: true
+        include_fs_types:
+          fs_types: [xfs, ext4, ext3, btrfs]
+          match_type: strict
+        exclude_mount_points:
+          mount_points:
+            - '^/var/lib/containers/.+'
+            - '^/home/[^/]+/\.local/share/containers/.+'
+            - '^/(dev|proc|run|sys|tmp|var/tmp)(/.*)?$'
+          match_type: regexp
+
+  # node_exporter as job "node": up{job="node"} is the host's heartbeat
+  # (ServerGone, AgentSilent, the Fleet dashboard's Agent column)
+  prometheus/node:
+    config:
+      scrape_configs:
+        - job_name: node
+          scrape_interval: 15s
+          scrape_timeout: 10s
+          static_configs:
+            - targets: ['127.0.0.1:9100']
+          metric_relabel_configs:
+            # failed (UnitFailed), active and activating are kept
+            - source_labels: [__name__, state]
+              regex: 'node_systemd_unit_state;(inactive|deactivating)'
+              action: drop
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 200
+    spike_limit_mib: 50
+
+  # The scrape's job (the receiver's service.name) onto every datapoint as
+  # `job`, before resource/identity replaces service.name
+  transform/job:
+    error_mode: ignore
+    metric_statements:
+      - context: datapoint
+        statements:
+          - set(datapoint.attributes["job"], resource.attributes["service.name"]) where resource.attributes["service.name"] != nil and datapoint.attributes["job"] == nil
+
+  # The identity. elpan.server.id is the label everything groups by.
+  # service.name says which agent sent it (an Elpan server's is "elpan");
+  # there is no service.version (the panel's version on an Elpan server),
+  # which the version panels and VersionSkew leave out.
+  resource/identity:
+    attributes:
+      - {key: service.name, value: generic-host, action: upsert}
+      - {key: host.name, value: "${env:HOST_NAME}", action: upsert}
+      - {key: elpan.server.id, value: "${env:SERVER_ID}", action: upsert}
+      - {key: elpan.server.tier, value: "${env:TIER}", action: upsert}
+      - {key: service.instance.id, action: delete}
+      - {key: server.address, action: delete}
+      - {key: server.port, action: delete}
+      - {key: url.scheme, action: delete}
+
+  # Only `up` of the receiver's own per-scrape series
+  filter/scrape:
+    error_mode: ignore
+    metrics:
+      metric:
+        - 'IsMatch(name, "^scrape_")'
+        - 'name == "node_scrape_collector_duration_seconds"'
+
+  batch:
+    timeout: 5s
+    send_batch_size: 8192
+
+exporters:
+  # ENDPOINT is the central server's https://DOMAIN; /v1/metrics is appended
+  otlp_http/push:
+    endpoint: ${env:ENDPOINT}
+    auth:
+      authenticator: basicauth/push
+    compression: gzip
+    timeout: 30s
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 5m
+      max_elapsed_time: 0
+    sending_queue:
+      enabled: true
+      storage: file_storage/queue
+      sizer: items
+      # datapoints: ~600 series every 15 s is ~3.5 M a day; this holds a day
+      queue_size: 4000000
+
+service:
+  extensions: [basicauth/push, file_storage/queue]
+  pipelines:
+    metrics:
+      receivers: [host_metrics, prometheus/node]
+      processors: [memory_limiter, transform/job, resource/identity, filter/scrape, batch]
+      exporters: [otlp_http/push]
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      level: normal
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 8888

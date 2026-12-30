@@ -1,0 +1,81 @@
+# vmagent: the one pull in the design. Everything an Elpan server reports
+# about itself is pushed (OTLP, through the gateway); what is scraped here is
+# the view from outside (probes, DNSBL checks) and this box's own health.
+#
+# The probe and DNSBL targets are rendered from fleet.yaml into
+# generated/vmagent/ by ./obsctl render; vmagent re-reads them every 30 s.
+# Scrape configs of your own go in local/vmagent/*.yaml.
+
+global:
+  scrape_interval: 60s
+  scrape_timeout: 20s
+
+scrape_config_files:
+  - /etc/vmagent/local/*.yaml
+
+scrape_configs:
+  # Every registered server, from outside (central plan §4). One target per
+  # (server, probe); the module is in the target's labels.
+  - job_name: probe
+    metrics_path: /probe
+    file_sd_configs:
+      - files: [/etc/vmagent/generated/probes.json]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [module]
+        target_label: __param_module
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # DNSBL listings of every server's addresses and names (central plan
+  # §4.1). The exporter checks every 30 minutes and serves the last result.
+  - job_name: dnsbl
+    static_configs:
+      - targets: [dnsbl:9142]
+
+  # The satellite registry, who is waiting for approval, who is expected
+  # online (reachability plan §2.2, §3.9)
+  - job_name: satellite-api
+    static_configs:
+      - targets: [satellite-api:8080]
+
+  # This box
+  - job_name: central-node
+    scrape_interval: 30s
+    static_configs:
+      - targets: [node:9100]
+  - job_name: central-gateway
+    scrape_interval: 30s
+    static_configs:
+      - targets: [otelcol:8888]
+  - job_name: central-victoriametrics
+    scrape_interval: 30s
+    static_configs:
+      - targets: [victoriametrics:8428]
+  - job_name: central-vmagent
+    scrape_interval: 30s
+    static_configs:
+      - targets: [localhost:8429]
+  - job_name: central-vmalert
+    scrape_interval: 30s
+    static_configs:
+      - targets: [vmalert:8880]
+  - job_name: central-alertmanager
+    scrape_interval: 30s
+    static_configs:
+      - targets: [alertmanager:9093]
+  - job_name: central-grafana
+    scrape_interval: 30s
+    static_configs:
+      - targets: [grafana:3000]
+  - job_name: central-caddy
+    scrape_interval: 30s
+    static_configs:
+      - targets: [caddy:9180]
+  - job_name: central-blackbox
+    scrape_interval: 30s
+    static_configs:
+      - targets: [blackbox:9115]

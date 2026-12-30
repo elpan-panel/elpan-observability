@@ -1,0 +1,113 @@
+# The probe modules (central plan §4). ./obsctl render copies this file to
+# generated/blackbox/blackbox.yaml and appends one dns_soa_<zone> module per
+# zone in fleet.yaml (the DNS prober takes its query name from the module,
+# not the target). Edit modules here; add your own in local/blackbox.yaml,
+# which render appends as well.
+
+modules:
+  # The panel and hosted sites: up, and the certificate it serves
+  http_2xx:
+    prober: http
+    timeout: 15s
+    http:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      valid_status_codes: []        # 2xx
+      follow_redirects: true
+      fail_if_not_ssl: true
+
+  # Any HTTP answer at all: a site behind a login, or a 404 front page
+  http_any:
+    prober: http
+    timeout: 15s
+    http:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      valid_status_codes: [200, 301, 302, 303, 307, 308, 401, 403, 404]
+      follow_redirects: false
+      fail_if_not_ssl: true
+
+  # SMTP on 25 and 587: banner, STARTTLS, the certificate behind it
+  smtp_starttls:
+    prober: tcp
+    timeout: 20s
+    tcp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      query_response:
+        - expect: "^220[ -]"
+        - send: "EHLO elpan-observability.invalid"
+        - expect: "^250[ -]STARTTLS"
+        - expect: "^250 "
+        - send: "STARTTLS"
+        - expect: "^220"
+        - starttls: true
+        - send: "EHLO elpan-observability.invalid"
+        - expect: "^250 "
+        - send: "QUIT"
+
+  # SMTP submission over TLS (465)
+  smtps:
+    prober: tcp
+    timeout: 15s
+    tcp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      tls: true
+      query_response:
+        - expect: "^220[ -]"
+        - send: "QUIT"
+
+  imaps:
+    prober: tcp
+    timeout: 15s
+    tcp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      tls: true
+      query_response:
+        - expect: "^\\* OK"
+        - send: "a1 LOGOUT"
+
+  pop3s:
+    prober: tcp
+    timeout: 15s
+    tcp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      tls: true
+      query_response:
+        - expect: "^\\+OK"
+        - send: "QUIT"
+
+  # ManageSieve (4190): plain greeting, then STARTTLS
+  managesieve_starttls:
+    prober: tcp
+    timeout: 15s
+    tcp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      query_response:
+        - expect: "^\"STARTTLS\""
+        - expect: "^OK"
+        - send: "STARTTLS"
+        - expect: "^OK"
+        - starttls: true
+        - send: "LOGOUT"
+
+  ssh_banner:
+    prober: tcp
+    timeout: 10s
+    tcp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      query_response:
+        - expect: "^SSH-2.0-"
+
+  # Separates "a service is down" from "the server is gone"
+  icmp:
+    prober: icmp
+    timeout: 5s
+    icmp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true

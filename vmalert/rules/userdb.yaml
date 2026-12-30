@@ -1,0 +1,65 @@
+# The tenants' database instances (userdb MariaDB and PostgreSQL): one
+# tenant's queries taking a shared instance from everyone (elpan-issues
+# plans/userdb-tenant-limits.md §4). Names are the telemetry contract's (§5.2): the
+# mysql receiver's mysql_connection_errors_total, and the four userdb_* gauges
+# both jobs send, totals per instance with userdb_instance and nothing
+# naming a tenant.
+
+groups:
+  - name: userdb
+    interval: 30s
+    rules:
+      # Tenants are being turned away. MariaDB counts its refusals; PostgreSQL
+      # does not, so there the tenants' slots all being taken is the sign
+      # (its reserved slots still let the panel and telemetry in).
+      - alert: UserdbConnectionsRefused
+        expr: |
+          sum by (elpan_server_id, job, userdb_instance) (increase(mysql_connection_errors_total{job="mariadb-userdb",error="max_connections"}[5m])) > 0
+          or
+          (
+            max by (elpan_server_id, job, userdb_instance) (max_over_time(userdb_connections{job="postgres-userdb"}[2m]))
+            >= on (elpan_server_id, job, userdb_instance)
+            max by (elpan_server_id, job, userdb_instance) (userdb_connections_limit{job="postgres-userdb"})
+          )
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.userdb_instance }} is refusing connections"
+          description: "Every tenant connection slot is taken, so every site on this instance gets 'too many connections'. Look for one tenant's queries stuck behind a lock: eudb {{ $labels.userdb_instance }}, then the processlist (MariaDB) or pg_stat_activity (PostgreSQL), or the panel's running statements on the database server's page."
+
+      - alert: UserdbConnectionsHigh
+        expr: |
+          max by (elpan_server_id, job, userdb_instance) (userdb_connections)
+          > 0.8 * on (elpan_server_id, job, userdb_instance)
+          max by (elpan_server_id, job, userdb_instance) (userdb_connections_limit)
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.userdb_instance }} at {{ $value | humanize }} tenant connections, over 80 % of its limit"
+          description: "Close to refusing connections (UserdbConnectionsRefused). A per-database connection cap the operator raised, or several busy databases of one tenant, can take this many."
+
+      # The first sign of trouble: a query that ran 23 hours before an
+      # outage. The per-database statement limit (600 s by default) ends a
+      # tenant's statement long before this, unless an administrator lifted
+      # it or the tenant's own session did.
+      - alert: UserdbLongQuery
+        expr: |
+          userdb_statement_oldest_seconds > 900
+        for: 1m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: a statement on {{ $labels.userdb_instance }} has run {{ $value | humanizeDuration }}"
+          description: "A tenant's statement has run longer than 15 minutes. If others queue behind its locks (UserdbLockWaiters), kill it from the database server's page in the panel."
+
+      - alert: UserdbLockWaiters
+        expr: |
+          userdb_lock_waiters > 5
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} statements on {{ $labels.userdb_instance }} waiting for a lock"
+          description: "Statements queue behind a lock someone holds; each one keeps a connection. Find the holder among the running statements on the database server's page."

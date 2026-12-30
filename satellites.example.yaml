@@ -1,0 +1,25 @@
+# The satellite registry (satellites.yaml). You do not write entries by hand:
+# a satellite registers itself, ./obsctl satellite pending lists it, and
+# ./obsctl satellite approve writes its entry. What you may edit afterwards:
+
+- id: sin-home-01                  # == the basic-auth user == elpan.satellite.id
+  device: rpi-10000000a3b4c5d6-dca632a1b2c3   # the hardware it was approved on
+  kind: rpi                        # rpi | oci | android | center
+  site: Singapore                  # free text, shown in Grafana
+  host: Alice (volunteer)          # who has it, for when it goes silent
+  approved: '2026-10-24'           # written by approve: when its history starts
+  # interval: 60                   # seconds between rounds (default by kind:
+                                   # 60, android 300)
+  # interval_metered: 900          # the same on a mobile or metered network
+  # metered_budget_mb: 500          # data a month on a metered network; the
+                                   # satellite spreads its targets over rounds
+                                   # to stay under it (0: no limit)
+  # checks: [dns, https]           # a subset of what the servers ask for
+                                   # (default: all; a phone skips site)
+  # availability: auto             # when it is expected online:
+                                   #   auto      learned from its own history
+                                   #             (from three weeks after approval)
+                                   #   always    24/7 (default for kind center)
+                                   #   none      never expected; welcome whenever
+                                   #   schedule  the hours below
+  # schedule: {tz: Asia/Singapore, hours: ["mon-fri 08:00-17:00", "sat 08:00-12:00"]}

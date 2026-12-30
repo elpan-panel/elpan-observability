@@ -1,0 +1,75 @@
+# Is every registered server reporting, and from where is it silent?
+# (central plan §6: ServerGone, AgentSilent, VersionSkew)
+#
+# Pushed metrics carry no staleness markers: a server that stops pushing
+# leaves no "up == 0" behind, only an absence. So "reporting" is measured
+# against the registry (elpan_fleet_registered, rendered from fleet.yaml),
+# and "gone" against the ICMP probe.
+
+groups:
+  - name: fleet
+    interval: 30s
+    rules:
+      # Silent and unreachable from outside
+      - alert: ServerGone
+        expr: |
+          (
+            max by (elpan_server_id) (elpan_fleet_registered{enrolled="1"})
+            unless on (elpan_server_id)
+            max by (elpan_server_id) (max_over_time(up{job="node"}[5m]) == 1)
+          )
+          and on (elpan_server_id)
+          max by (elpan_server_id) (max_over_time(probe_success{probe="icmp"}[5m]) == 0)
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }} is gone: no metrics for 5 minutes and no answer to ping"
+          description: >-
+            Neither the server's own agent nor the outside ICMP probe has seen
+            it for five minutes. Every other alert for this server is held
+            back while this one fires.
+
+      # Silent, but answers from outside: the agent (or its namespace, or
+      # the way out) is broken
+      - alert: AgentSilent
+        expr: |
+          (
+            max by (elpan_server_id) (elpan_fleet_registered{enrolled="1"})
+            unless on (elpan_server_id)
+            max by (elpan_server_id) (max_over_time(up{job="node"}[5m]) == 1)
+          )
+          unless on (elpan_server_id)
+          max by (elpan_server_id) (max_over_time(probe_success{probe="icmp"}[5m]) == 0)
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }} answers ping but has pushed no node metrics for 10 minutes"
+          description: >-
+            Check elpan-telemetry.service and elpan-telemetry-netns.service on
+            the server, and whether it can reach this endpoint
+            (journalctl -u elpan-telemetry). On a host that is not an Elpan
+            server, the generic agent's containers (examples/generic-host:
+            the logs of its otelcol).
+
+      # A registered server that has never been enrolled is not an alert;
+      # this is the reminder
+      - alert: ServerNotEnrolled
+        expr: max by (elpan_server_id) (elpan_fleet_registered{enrolled="0"}) == 1
+        for: 1d
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.elpan_server_id }} is in fleet.yaml but holds no credential (./obsctl enroll)"
+
+      # More than one panel version in the fleet for a week. Hosts that are
+      # not Elpan servers (the generic agent) send no service_version and
+      # are left out.
+      - alert: VersionSkew
+        expr: count(count by (service_version) (last_over_time(up{job="node",service_version!=""}[1h]))) > 1
+        for: 7d
+        labels:
+          severity: info
+        annotations:
+          summary: "The fleet has run {{ $value }} panel versions side by side for a week"

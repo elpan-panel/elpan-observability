@@ -1,0 +1,54 @@
+# How the rest of the world sees our addresses (central plan §4.1). Checks
+# run every 30 minutes; a listing must be seen on two rounds in a row.
+# Severity comes from dnsbl/lists.yaml, per list and listing.
+
+groups:
+  - name: dnsbl
+    interval: 1m
+    rules:
+      - alert: DnsblListed
+        expr: last_over_time(dnsbl_listing{severity="page"}[35m]) == 1
+        for: 31m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.target }} is on {{ $labels.list }} ({{ $labels.listing }}, {{ $labels.code }})"
+      - alert: DnsblListed
+        expr: last_over_time(dnsbl_listing{severity="ticket"}[35m]) == 1
+        for: 31m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.target }} is on {{ $labels.list }} ({{ $labels.listing }}, {{ $labels.code }})"
+      - alert: DnsblListed
+        expr: last_over_time(dnsbl_listing{severity="info"}[35m]) == 1
+        for: 31m
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.target }} is on {{ $labels.list }} ({{ $labels.listing }}, {{ $labels.code }})"
+
+      # The check is blind until fixed: a list answering with an error code
+      # or not at all, or its test entry not listed (a public resolver, a
+      # quota, a list that changed its zone)
+      - alert: DnsblCheckBroken
+        expr: max by (list) (last_over_time(dnsbl_check_error[35m])) == 1
+        for: 2h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "DNSBL checks against {{ $labels.list }} have failed for 2 hours"
+      - alert: DnsblCheckBroken
+        expr: last_over_time(dnsbl_list_working[35m]) == 0
+        for: 2h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.list }} has not listed its own test entry for 2 hours: the check is blind"
+      - alert: DnsblCheckBroken
+        expr: time() - dnsbl_round_timestamp_seconds > 2 * 3600
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The DNSBL exporter has finished no check round for 2 hours"

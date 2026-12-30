@@ -1,0 +1,52 @@
+# The central server watching itself. Nobody else does: put it with a
+# provider none of the monitored servers share, and consider an outside
+# heartbeat (a dead man's switch, below) so its own silence is noticed.
+
+groups:
+  - name: central
+    interval: 30s
+    rules:
+      - alert: CentralComponentDown
+        expr: up{job=~"central-.*|probe|dnsbl"} == 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "central: {{ $labels.job }} ({{ $labels.instance }}) is down"
+
+      # Datapoints the gateway dropped: a server reporting under another
+      # server's name, or a per-tenant label (the contract forbids both)
+      - alert: GatewayDroppedData
+        expr: sum(increase({__name__=~"otelcol_processor_filter_datapoints_filtered(_total)?"}[15m])) > 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "central: the gateway dropped {{ $value | printf \"%.0f\" }} datapoints in 15 minutes (identity mismatch or a per-tenant label)"
+
+      - alert: GatewayExportFailing
+        expr: sum(rate({__name__=~"otelcol_exporter_send_failed_metric_points(_total)?"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "central: the gateway cannot write to VictoriaMetrics"
+
+      - alert: CentralDiskFillingUp
+        expr: |
+          (node_filesystem_avail_bytes{job="central-node",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{job="central-node",fstype!~"tmpfs|overlay"}) < 0.15
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "central: {{ $labels.mountpoint }} has {{ $value | humanizePercentage }} free"
+
+      # Always firing. Route it to an outside dead man's switch (healthchecks.io
+      # and the like) with a short repeat_interval: when the pings stop, the
+      # central server is the one in trouble.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: info
+        annotations:
+          summary: "The central alerting pipeline is alive"

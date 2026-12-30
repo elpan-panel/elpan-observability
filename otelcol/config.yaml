@@ -1,0 +1,124 @@
+# The gateway Collector. Elpan servers talk to this, never to a store, so the
+# store can be replaced (or run two side by side during a migration) without
+# touching a server. Caddy in front has already checked the server's
+# credential and passes the account name in X-Elpan-Auth-User.
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+        # keeps the request headers, so the processors below can read
+        # X-Elpan-Auth-User
+        include_metadata: true
+  # The reachability satellites (docs/satellite-protocol.md): Caddy has
+  # checked the satellite's credential through satellite-api and passes the
+  # name in X-Elpan-Auth-Satellite
+  otlp/satellite:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4319
+        include_metadata: true
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+
+  # The credential's name, onto every datapoint, for the check below
+  attributes/auth:
+    actions:
+      - key: elpan.auth.user
+        from_context: metadata.x-elpan-auth-user
+        action: upsert
+
+  # Identity (central plan §1.2): a server reports under its own name only.
+  # The auth username and elpan.server.id are the same string by
+  # construction; a datapoint where they differ is dropped and counted
+  # (otelcol_processor_filter_datapoints_filtered_total, alert
+  # GatewayDroppedData).
+  #
+  # Contract (telemetry plan §5.2): no per-tenant labels. Anything that
+  # arrives with one is dropped whole rather than merged into another
+  # series.
+  filter/contract:
+    error_mode: ignore
+    metrics:
+      datapoint:
+        - 'attributes["elpan.auth.user"] == nil'
+        - 'resource.attributes["elpan.server.id"] != attributes["elpan.auth.user"]'
+        - 'attributes["account"] != nil or attributes["domain"] != nil or attributes["mailbox"] != nil or attributes["uid"] != nil'
+        # a server does not report as a satellite
+        - 'resource.attributes["elpan.satellite.id"] != nil'
+        - 'IsMatch(metric.name, "^elpan[._](reach|satellite)[._]")'
+
+  attributes/satellite-auth:
+    actions:
+      - key: elpan.auth.satellite
+        from_context: metadata.x-elpan-auth-satellite
+        action: upsert
+
+  # A satellite reports under its own name, only the reachability families,
+  # and never as a server. Dropped datapoints are counted like the servers'
+  # (GatewayDroppedData).
+  filter/satellite:
+    error_mode: ignore
+    metrics:
+      datapoint:
+        - 'attributes["elpan.auth.satellite"] == nil'
+        - 'resource.attributes["elpan.satellite.id"] != attributes["elpan.auth.satellite"]'
+        - 'resource.attributes["elpan.server.id"] != nil'
+        - 'not IsMatch(metric.name, "^elpan\\.(reach|satellite)\\.")'
+
+  attributes/satellite-strip:
+    actions:
+      - key: elpan.auth.satellite
+        action: delete
+
+  attributes/strip:
+    actions:
+      - key: elpan.auth.user
+        action: delete
+
+  batch:
+    send_batch_size: 8192
+    timeout: 5s
+
+exporters:
+  otlp_http/victoriametrics:
+    endpoint: http://victoriametrics:8428/opentelemetry
+    compression: gzip
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 30m
+    sending_queue:
+      enabled: true
+      queue_size: 5000
+
+service:
+  extensions: [health_check]
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/auth, filter/contract, attributes/strip, batch]
+      exporters: [otlp_http/victoriametrics]
+    metrics/satellite:
+      receivers: [otlp/satellite]
+      processors: [memory_limiter, attributes/satellite-auth, filter/satellite, attributes/satellite-strip, batch]
+      exporters: [otlp_http/victoriametrics]
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      level: normal
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888

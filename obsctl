@@ -1,0 +1,204 @@
+#!/bin/sh
+
+# This file is part of Elpan software.
+#
+# (c) PT Elpan Solusi Digital <https://elpan.io>
+#
+# For the full copyright and license information, please view the LICENSE file
+# that was distributed with this source code.
+
+# obsctl: run and administer the central stack. Run from anywhere; it works
+# in the directory it lives in.
+#
+#   ./obsctl init             first run: .env, fleet.yaml, local/, images
+#   ./obsctl up               build the images, render the registry, start or
+#                             update the stack, reload what reads generated/,
+#                             vmalert's rules and Alertmanager's config
+#   ./obsctl down             stop the stack (data volumes are kept)
+#   ./obsctl render           fleet.yaml -> generated/, then reload what reads it
+#   ./obsctl enroll <id> [--rotate]   a credential for a server in fleet.yaml
+#   ./obsctl revoke <id>      withdraw a server's credential
+#   ./obsctl list             the registry and who is enrolled
+#   ./obsctl check            validate fleet.yaml, the DNSBL lists and the alert rules
+#   ./obsctl satellite ...    reachability satellites: pending, approve, reject,
+#                             revoke, list, qr (./obsctl satellite --help)
+#   ./obsctl geoip            fetch this month's ASN database (DB-IP, CC BY 4.0)
+#   ./obsctl ps | logs [svc]  docker compose ps / logs -f
+#   ./obsctl compose ...      any other docker compose command
+#
+# Docker Compose v2 ("docker compose"), or Podman with a compose provider
+# ("podman compose"), whichever is found first.
+set -eu
+
+cd "$(dirname "$0")"
+
+# satellite-api writes state/satellite/ as the owner of this checkout, like
+# the helper below
+OBS_UID=$(stat -c %u .)
+OBS_GID=$(stat -c %g .)
+export OBS_UID OBS_GID
+
+compose() {
+    if [ -n "${OBSCTL_COMPOSE:-}" ]; then
+        # shellcheck disable=SC2086
+        $OBSCTL_COMPOSE "$@"
+    elif docker compose version >/dev/null 2>&1; then
+        docker compose "$@"
+    elif podman compose version >/dev/null 2>&1; then
+        podman compose "$@"
+    else
+        echo "obsctl: neither 'docker compose' nor 'podman compose' works here" >&2
+        exit 1
+    fi
+}
+
+env_value() {
+    sed -n "s/^$1=//p" .env 2>/dev/null | tail -n1
+}
+
+# The helper writes generated/ and state/ as the owner of this checkout, so a
+# root-run obsctl leaves no root-owned files in it
+tool() {
+    compose --profile tools run --rm --no-deps --user "$(stat -c %u:%g .)" \
+        -e DOMAIN="$(env_value DOMAIN)" -e ACME_EMAIL="$(env_value ACME_EMAIL)" tools obstool "$@"
+}
+
+dirs() {
+    mkdir -p state state/satellite generated/caddy generated/blackbox generated/vmagent generated/dnsbl generated/node \
+        generated/satellite local/caddy/global local/caddy/sites local/vmagent local/vmalert local/alertmanager \
+        local/grafana/dashboards local/unbound local/satellite local/geoip
+    chmod 0700 state
+    if [ "$(id -u)" = 0 ]; then
+        chown -R "$(stat -c %u:%g .)" state generated local
+    fi
+}
+
+# Reload what reads generated/: Caddy (credentials) and blackbox (DNS
+# modules). vmagent and the DNSBL exporter re-read their files by themselves.
+reload() {
+    if [ -n "$(compose ps -q caddy 2>/dev/null)" ]; then
+        out=$(compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1) || {
+            echo "$out" >&2
+            exit 1
+        }
+    fi
+    if [ -n "$(compose ps -q blackbox 2>/dev/null)" ]; then
+        compose exec -T vmagent wget -q -O /dev/null --post-data= http://blackbox:9115/-/reload || \
+            compose restart blackbox
+    fi
+}
+
+# vmalert and Alertmanager read their rules and configuration only at start
+# or on /-/reload, so after an up that left them running a changed rule file
+# would go unread. The rules are a mounted directory, so a reload sees a
+# pulled file; a reload that fails (a rule that does not parse) keeps the
+# old rules running and fails here.
+reload_alerting() {
+    [ -n "$(compose ps -q vmagent 2>/dev/null)" ] || return 0
+    for target in vmalert:8880 alertmanager:9093; do
+        svc=${target%%:*}
+        [ -n "$(compose ps -q "$svc" 2>/dev/null)" ] || continue
+        i=0
+        until compose exec -T vmagent wget -q -O /dev/null --post-data= "http://$target/-/reload" 2>/dev/null; do
+            i=$((i + 1))
+            if [ "$i" -ge 15 ]; then
+                echo "obsctl: $svc did not reload (./obsctl check, ./obsctl logs $svc)" >&2
+                exit 1
+            fi
+            sleep 2
+        done
+    done
+}
+
+randpw() {
+    LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24
+}
+
+cmd=${1:-help}
+[ $# -gt 0 ] && shift
+
+case $cmd in
+    init)
+        dirs
+        if [ ! -f .env ]; then
+            sed "s/^GRAFANA_ADMIN_PASSWORD=.*/GRAFANA_ADMIN_PASSWORD=$(randpw)/" .env.example > .env
+            chmod 0600 .env
+            echo "wrote .env: set DOMAIN (and ACME_EMAIL) before ./obsctl up"
+        fi
+        [ -f fleet.yaml ] || { cp fleet.example.yaml fleet.yaml; echo "wrote fleet.yaml from fleet.example.yaml: list your servers there"; }
+        compose --profile tools build
+        ;;
+    up)
+        dirs
+        [ -f .env ] || { echo "obsctl: no .env; run ./obsctl init first" >&2; exit 1; }
+        # a pull may have changed what an image is built from (render runs
+        # in the tools image), so build before rendering
+        compose build
+        tool render
+        compose up -d --remove-orphans "$@"
+        # containers left running by up must still read what render wrote
+        # (blackbox's generated modules: a site's or a zone's)
+        reload
+        reload_alerting
+        ;;
+    down)
+        compose down "$@"
+        ;;
+    render)
+        dirs
+        tool render
+        reload
+        ;;
+    enroll|revoke)
+        dirs
+        tool "$cmd" "$@"
+        reload
+        ;;
+    satellite)
+        dirs
+        tool satellite "$@"
+        ;;
+    geoip)
+        # DB-IP's IP to ASN Lite: free, CC BY 4.0 (attribution in README.md),
+        # a new file every month. satellite-api re-reads it when it changes.
+        dirs
+        month=$(date -u +%Y-%m)
+        url="https://download.db-ip.com/free/dbip-asn-lite-$month.mmdb.gz"
+        tmp=$(mktemp local/geoip/.asn.XXXXXX)
+        if ! curl -fsSL "$url" | gunzip > "$tmp"; then
+            rm -f "$tmp"
+            echo "obsctl: could not fetch $url (early in the month, last month's: edit the URL)" >&2
+            exit 1
+        fi
+        chmod 0644 "$tmp"
+        mv "$tmp" local/geoip/asn.mmdb
+        echo "local/geoip/asn.mmdb: DB-IP ASN Lite $month"
+        ;;
+    list|check)
+        tool "$cmd" "$@"
+        if [ "$cmd" = check ]; then
+            out=$(compose run --rm --no-deps -T --entrypoint /vmalert-prod vmalert \
+                -rule='/etc/vmalert/rules/*.yaml' -rule='/etc/vmalert/local/*.yaml' -dryRun 2>&1) || {
+                echo "$out" | grep -v ' info ' >&2
+                exit 1
+            }
+            echo "vmalert/rules, local/vmalert: ok"
+        fi
+        ;;
+    ps)
+        compose ps "$@"
+        ;;
+    logs)
+        compose logs -f --tail=100 "$@"
+        ;;
+    compose)
+        compose "$@"
+        ;;
+    help|-h|--help)
+        sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'
+        ;;
+    *)
+        echo "obsctl: unknown command $cmd (./obsctl help)" >&2
+        exit 1
+        ;;
+esac

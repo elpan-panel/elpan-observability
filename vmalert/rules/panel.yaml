@@ -1,0 +1,346 @@
+# What only the panel knows (telemetry plan §6, the panel's /metrics) and
+# the edge counters. Every row is a past incident or a documented trap.
+
+groups:
+  - name: panel
+    interval: 30s
+    rules:
+      - alert: MessengerFailed
+        expr: sum by (elpan_server_id) (elpan_messenger_failed_messages) > 0
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} messages in the failed transport"
+          description: >-
+            The asynchronous half of some panel action did not happen. On the
+            server: bin/console --id worker messenger:failed:show; a TypeError
+            about a constructor argument means stale workers.
+
+      - alert: MessengerBacklog
+        expr: elpan_messenger_stream_length > 500
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} messages waiting in {{ $labels.transport }}"
+      - alert: MessengerBacklog
+        expr: elpan_messenger_stream_length > 500
+        for: 1h
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} messages waiting in {{ $labels.transport }} for an hour"
+
+      - alert: WorkerStale
+        expr: elpan_worker_stale == 1
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the {{ $labels.pool }} workers run an older container than the code"
+
+      # Requests waiting for one of FrankenPHP's PHP threads; Dovecot auth
+      # and rspamd settings wait with the UI
+      - alert: PanelSaturated
+        expr: max by (elpan_server_id) (frankenphp_queue_depth) > 0
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: panel requests queue for a PHP thread"
+
+      # FrankenPHP's own fds (all its PHP threads share one table). PHP reads
+      # a privhelper's pipes with select(2), which cannot watch an fd at or
+      # above FD_SETSIZE (1024): past it every privhelper silently returns
+      # "" and the account pages that run one answer 500. process_max_fds is
+      # no guide, it is far higher. Seen once: a curl handle leaked
+      # per assistant event stream, about 50 fds an hour.
+      - alert: PanelFdsNearSelectLimit
+        expr: max by (elpan_server_id) (process_open_fds{job="panel-web"}) > 800
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: elpan-panel-web holds {{ $value }} open fds (privhelpers fail past 1024)"
+          description: >-
+            Something in the panel leaks file descriptors. On the server:
+            P=$(systemctl show -p MainPID --value elpan-panel-web);
+            ls /proc/$P/fd | wc -l; ss -xp | grep "pid=$P,". A restart of
+            elpan-panel-web clears it until the leak is fixed.
+      - alert: PanelFdsNearSelectLimit
+        expr: max by (elpan_server_id) (process_open_fds{job="panel-web"}) > 1000
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: elpan-panel-web holds {{ $value }} open fds; privhelpers fail past 1024"
+          description: >-
+            Past 1024 every privhelper call returns empty output and pages
+            that run one answer 500; empty answers can be cached (the
+            filesystem type, for a day). Restart elpan-panel-web, then look
+            for empty cached values and for the leak.
+
+      - alert: DnsNotPublished
+        expr: elpan_dns_publications_pending > 0
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} DNS publications pending for 30 minutes"
+      - alert: DnsNotPublished
+        expr: elpan_dns_backend_errors_unresolved > 0
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} unresolved DNS backend errors ({{ $labels.backend }})"
+
+      - alert: MailDeferredGrowing
+        expr: elpan_mail_queue_messages{queue="deferred"} > 200
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} deferred messages in {{ $labels.mta }}"
+      - alert: MailDeferredGrowing
+        expr: elpan_mail_queue_messages{queue="deferred"} > 2000
+        for: 30m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} deferred messages in {{ $labels.mta }}"
+
+      - alert: MailLoggerDeadLetters
+        expr: elpan_mail_logger_dead_letters > 0
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} dead letters in the mail logger ({{ $labels.stream }})"
+
+      # Webhook deliveries still owed (elpan-issues plans/webhooks.md
+      # §5.2, §5.4). A dead receiver keeps its deliveries pending for the
+      # ~28 h retry cadence, so a high but steady count is normal; one still
+      # rising after an hour is not: workers short of the outbound lane, the
+      # retry sweep stopped, or the operator's own receivers down. Accounts
+      # have a backlog cap of 5000 each; the server's endpoints have none.
+      - alert: OutboundBacklogGrowing
+        expr: >-
+          elpan_outbound_pending{audience="account"} > 1000
+          and delta(elpan_outbound_pending{audience="account"}[1h]) > 0
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} account webhook deliveries pending, still rising"
+      - alert: OutboundBacklogGrowing
+        expr: >-
+          elpan_outbound_pending{audience="server"} > 100
+          and delta(elpan_outbound_pending{audience="server"}[1h]) > 0
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} webhook deliveries to the operator's endpoints pending, still rising"
+          description: >-
+            On the server: the admin Integrations › Webhooks page shows which
+            endpoint is failing; elpanctl webhook endpoint list.
+
+      - alert: BackupStale
+        expr: time() - elpan_backup_last_success_timestamp_seconds > 36 * 3600
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: no successful {{ $labels.asset_type }} backup for {{ $value | humanizeDuration }}"
+      - alert: BackupStale
+        expr: time() - elpan_backup_last_success_timestamp_seconds > 3 * 86400
+        for: 15m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: no successful {{ $labels.asset_type }} backup for {{ $value | humanizeDuration }}"
+
+      # Per asset: an asset whose next backup was due more than a day ago.
+      # BackupStale above only notices when a whole asset type stops.
+      - alert: BackupOverdue
+        expr: last_over_time(elpan_backup_overdue_assets[10m]) > 0
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} {{ $labels.asset_type }} assets are more than a day past their next backup"
+
+      # The panel's cached figures (worker staleness, deploy state, relay
+      # spools, outdated web apps) come from a scheduled task; a stale
+      # snapshot is withheld, so its own age is what shows a dead scheduler
+      - alert: PanelSnapshotStale
+        expr: time() - last_over_time(elpan_metrics_snapshot_timestamp_seconds[10m]) > 900
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the panel's {{ $labels.snapshot }} metrics snapshot is {{ $value | humanizeDuration }} old"
+
+      # One rule for tasks of every interval: an hour past the planned run
+      - alert: SchedulerTaskLate
+        expr: time() - last_over_time(elpan_scheduler_task_next_run_timestamp_seconds[10m]) > 3600
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: scheduled task {{ $labels.task }} is {{ $value | humanizeDuration }} past its planned run"
+
+      # The confgen transformers (one per consumer package), from their
+      # status reports (elpan-issues plans/confgen/cleanup-spec.md §7). A
+      # transformer runs only when something it reads changed, so the age of
+      # its last run says nothing; whether it failed and whether it applied
+      # the panel's changes do. A failed run installs nothing and keeps the
+      # last good configuration. The same failure usually fails the
+      # transformer's unit as well (ConfigAssemblerFailed, host.yaml); this
+      # one names the consumer and reads the report, which outlives a reset
+      # unit. A run waiting for the panel is not a failure.
+      - alert: ConfgenRunFailed
+        expr: last_over_time(elpan_confgen_last_run_failed[5m]) == 1
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the last {{ $labels.consumer }} configuration run failed; it keeps its last good configuration"
+          description: >-
+            On the server: elpanctl intent status, or the admin Configuration
+            page, says why; journalctl -u the consumer's transformer unit has
+            the run.
+
+      # A kind the panel changed more than 2 minutes ago that the
+      # transformer has not applied: its timer or path unit stopped, or it
+      # waits for the panel on another kind. A failed consumer reads behind
+      # on every kind changed since its last success; ConfgenRunFailed
+      # already says so, so it is left out here.
+      - alert: ConfgenBehind
+        expr: >-
+          last_over_time(elpan_confgen_behind[5m]) == 1
+          unless on (elpan_server_id, consumer) last_over_time(elpan_confgen_last_run_failed[5m]) == 1
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.consumer }} has not applied the panel's {{ $labels.kind }} changes"
+          description: >-
+            On the server: elpanctl intent status; systemctl status of the
+            consumer's transformer .path and .timer units.
+
+      # An expected consumer with no readable report: its transformer never
+      # ran, or the report is unreadable to the panel
+      - alert: ConfgenReportMissing
+        expr: last_over_time(elpan_confgen_report_missing[5m]) == 1
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $labels.consumer }} has no readable configuration report"
+
+      # Objects a transformer refused (an invalid one keeps its last good
+      # configuration; the rest of the kind is applied). Usually one
+      # account's input, which the panel shows to the operator
+      - alert: ConfgenRefusals
+        expr: last_over_time(elpan_confgen_refused_objects[5m]) > 0
+        for: 1h
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} {{ $labels.kind }} objects refused by {{ $labels.consumer }}"
+
+      - alert: MetricsProviderFailing
+        expr: last_over_time(elpan_metrics_provider_up[5m]) == 0
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the panel's {{ $labels.provider }} metrics provider is failing (its metrics are missing)"
+
+      # 1/s over the panel's 10-minute window
+      - alert: AuthBruteForce
+        expr: sum by (elpan_server_id) (elpan_auth_login_failures_recent) > 600
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} failed sign-ins in the last 10 minutes"
+
+      - alert: EdgeErrors
+        expr: |
+          sum by (elpan_server_id) (rate(elpan_edge_requests_total{status_class="5xx"}[10m]))
+          / sum by (elpan_server_id) (rate(elpan_edge_requests_total[10m])) > 0.05
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value | humanizePercentage }} of edge requests answered 5xx"
+
+      # Sites that start failing together (elpan-issues
+      # plans/htaccess-degrade.md §4): the server counts the vhosts whose
+      # origin answered at least 20 requests in the last 10 minutes, at least
+      # half of them 5xx, and sends only that number. EdgeErrors misses a few
+      # dozen broken sites among many healthy ones; this fires when the count
+      # rises by 3 above its lowest in the last 6 hours (an upgrade or a
+      # config change that breaks sites), not on sites that are always broken.
+      # The handler leaves the gauge out for its first 9 minutes, so a restart
+      # writes no 0 that would read as a rise.
+      - alert: EdgeVhostsFailing
+        expr: |
+          max by (elpan_server_id) (
+            elpan_edge_vhosts_failing - min_over_time(elpan_edge_vhosts_failing[6h])
+          ) >= 3
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} more sites answer mostly 5xx than at the lowest of the last 6 hours"
+          description: >-
+            On the server, the sites with the most 5xx from Apache: tail -n 200000
+            /var/log/elpan/httpd/access_log+all+nginx | jq -r 'select(.["elpan.answered_by"]
+            == "origin" and .["http.response.status_code"] >= 500) | .["elpan.vhost"]' |
+            sort | uniq -c | sort -rn | head; then a site's error_log says why
+            (an .htaccess line, a PHP fatal error, a database it cannot reach).
+
+  # Outgoing mail moved to another address (elpan-issues plans/mail-egress.md):
+  # the panel's elpan_mail_egress_* and elpan-mail-egress's tunnel state
+  - name: mail-egress
+    interval: 1m
+    rules:
+      # The server holds its queue because the egress node's tunnel is down:
+      # no mail leaves the server at all until the node is back or the admin
+      # goes back to direct (elpanctl server mail-egress direct)
+      - alert: MailEgressHeld
+        expr: max by (elpan_server_id) (elpan_mail_egress_held) == 1
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: outgoing mail is held, the egress node's tunnel is down"
+          description: >-
+            On the server: elpanctl server mail-egress status. On the node:
+            docker logs of the elpan-egress container.
+
+      # The active path's own checks fail (a PTR changed at the provider, the
+      # HELO name's SPF removed, the address listed): mail still leaves
+      # through it, and is likely refused or junked
+      - alert: MailEgressChecksFailing
+        expr: max by (elpan_server_id) (elpan_mail_egress_checks_failing{state="active"}) > 0
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value }} checks of the active sending path fail"
+
+      # A move that has not happened: the node refused, never ran, or the
+      # checks keep failing
+      - alert: MailEgressPendingStuck
+        expr: max by (elpan_server_id, mode, helo) (elpan_mail_egress_path{state="pending"}) == 1
+        for: 6h
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: the {{ $labels.mode }} sending path {{ $labels.helo }} has been pending for 6 hours"

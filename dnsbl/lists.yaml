@@ -1,0 +1,90 @@
+# The blocklists checked against every registered server (central plan
+# §4.1). One entry per list; adding or dropping a list is an entry.
+#
+#   kind      ip: the server's addresses (reversed, IPv4; IPv6 as nibbles
+#             where the list has ipv6: true); domain: its names (panel, zone,
+#             names in fleet.yaml)
+#   zone      the list's DNS zone. zone_dqs, when present, is used instead
+#             if SPAMHAUS_DQS_KEY is set in .env ({key} is replaced)
+#   listed    answer codes that mean "listed", each with the listing it
+#             stands for and its severity: page, ticket or info (routed by
+#             Alertmanager, see alertmanager/alertmanager.yaml). A single
+#             address or an a-b range of the last octet.
+#   errors    answer codes that mean the list refused to answer (a public
+#             resolver, over quota, a bad query): reported as a check error,
+#             never as a listing. Any other answer is an error too.
+#   test      an entry the list always lists (by convention 127.0.0.2, or a
+#             test domain): checked every round, so a list that silently
+#             stopped answering us shows as broken, not as "nothing listed"
+#
+# Checks never cover tenant domains: they are per tenant, and not the
+# fleet's business here.
+
+lists:
+  - name: spamhaus-zen
+    kind: ip
+    ipv6: true
+    zone: zen.spamhaus.org
+    zone_dqs: "{key}.zen.dq.spamhaus.net"
+    listed:
+      - {code: 127.0.0.2, listing: SBL, severity: page}
+      - {code: 127.0.0.3, listing: CSS, severity: page}
+      - {code: 127.0.0.4-7, listing: XBL, severity: page}
+      - {code: 127.0.0.9, listing: DROP, severity: page}
+      # Policy Block List: the provider's range policy, not something the
+      # server did. Self-removal for a mail server's address.
+      - {code: 127.0.0.10-11, listing: PBL, severity: ticket}
+    errors: [127.255.255.252-255]
+    test: 127.0.0.2
+
+  - name: spamhaus-dbl
+    kind: domain
+    zone: dbl.spamhaus.org
+    zone_dqs: "{key}.dbl.dq.spamhaus.net"
+    listed:
+      - {code: 127.0.1.2-99, listing: DBL, severity: page}
+    errors: [127.0.1.255, 127.255.255.252-255]
+    test: dbltest.com
+
+  - name: barracuda
+    kind: ip
+    # Barracuda wants the querying resolver's address registered (free):
+    # https://www.barracudacentral.org/account/register
+    zone: b.barracudacentral.org
+    listed:
+      - {code: 127.0.0.2, listing: BRBL, severity: page}
+    test: 127.0.0.2
+
+  - name: spamcop
+    kind: ip
+    zone: bl.spamcop.net
+    listed:
+      - {code: 127.0.0.2, listing: SCBL, severity: ticket}
+    test: 127.0.0.2
+
+  - name: mailspike
+    kind: ip
+    ipv6: true
+    zone: bl.mailspike.net
+    listed:
+      - {code: 127.0.0.2, listing: BL, severity: ticket}
+      # 127.0.0.10-14 are reputation levels (rep.mailspike.net), not
+      # listings; bl.mailspike.net answers them alongside 127.0.0.2
+    ignore: [127.0.0.10-14]
+    test: 127.0.0.2
+
+  - name: psbl
+    kind: ip
+    zone: psbl.surriel.com
+    listed:
+      - {code: 127.0.0.2, listing: PSBL, severity: ticket}
+    test: 127.0.0.2
+
+  # Lists liberally; level 1 is information only, levels 2-3 list whole
+  # ranges and are not checked.
+  - name: uceprotect-l1
+    kind: ip
+    zone: dnsbl-1.uceprotect.net
+    listed:
+      - {code: 127.0.0.2, listing: L1, severity: info}
+    test: 127.0.0.2

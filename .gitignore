@@ -1,0 +1,12 @@
+# The operator's own: settings, registry, credentials, extensions. A fork
+# that keeps its configuration in git can drop the lines it wants tracked
+# (never state/ or .env: they hold secrets). Anchored at the root: a file
+# of the same name elsewhere (vmalert/rules/fleet.yaml) is the repository's.
+.env
+/fleet.yaml
+/satellites.yaml
+/state/
+/generated/
+/local/
+/compose.override.yaml
+__pycache__/

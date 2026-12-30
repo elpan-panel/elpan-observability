@@ -1,0 +1,68 @@
+# Alert routing (central plan §6). Every rule sets severity:
+#
+#   page    act now           -> receiver "page"   (on-call: Telegram, Signal, SMS...)
+#   ticket  next working day  -> receiver "ticket" (email digest)
+#   info    dashboard only    -> receiver "null"
+#
+# As shipped, "page" and "ticket" have no integrations: alerts are visible in
+# Grafana (Alerting, the Alertmanager data source) and go nowhere else. Copy
+# this file to local/alertmanager.yaml, fill in the receivers (examples
+# below), and set ALERTMANAGER_CONFIG=./local/alertmanager.yaml in .env.
+# Secrets can live in local/alertmanager/ (mounted at
+# /etc/alertmanager/local) and be named with the *_file settings.
+
+global:
+  resolve_timeout: 5m
+  # smtp_smarthost: smtp.example.net:587
+  # smtp_from: observability@example.net
+  # smtp_auth_username: observability@example.net
+  # smtp_auth_password_file: /etc/alertmanager/local/smtp-password
+
+route:
+  receiver: ticket
+  group_by: [alertname, elpan_server_id]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="info"]
+      receiver: "null"
+    - matchers: [severity="page"]
+      receiver: page
+      repeat_interval: 1h
+    - matchers: [severity="ticket"]
+      receiver: ticket
+      # a digest: collect for longer, remind daily
+      group_wait: 5m
+      group_interval: 30m
+      repeat_interval: 24h
+
+inhibit_rules:
+  # A server that is gone is one notification, not one per service on it.
+  # Only alerts about a server: one without the label (a satellite's, the
+  # central box's own) would otherwise count as "equal" and be held back too.
+  - source_matchers: [alertname="ServerGone"]
+    target_matchers: [alertname!="ServerGone", elpan_server_id=~".+"]
+    equal: [elpan_server_id]
+  # Every secondary of a DNS cluster down is one notification
+  - source_matchers: [alertname="DnsClusterAllSecondariesDown"]
+    target_matchers: [alertname=~"DnsClusterSecondaryDown|DnsClusterSecondaryStale"]
+    equal: [elpan_server_id]
+  # The same condition at page severity silences its ticket
+  - source_matchers: [severity="page"]
+    target_matchers: [severity="ticket"]
+    equal: [alertname, elpan_server_id, name, probe, list, target, host, elpan_net_isp, family, elpan_satellite_id, device]
+
+receivers:
+  - name: "null"
+  - name: page
+    # telegram_configs:
+    #   - bot_token_file: /etc/alertmanager/local/telegram-token
+    #     chat_id: -1001234567890
+    #     parse_mode: HTML
+    # webhook_configs:
+    #   - url: https://oncall.example.net/hook
+  - name: ticket
+    # email_configs:
+    #   - to: ops@example.net
+    #     send_resolved: true

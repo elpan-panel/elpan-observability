@@ -1,0 +1,25 @@
+# The containers' health for node_exporter's textfile collector
+# (podman-health.sh). Install, as root:
+#
+#   install -m 0755 podman-health.sh /usr/local/sbin/podman-health
+#   install -m 0644 podman-health.service podman-health.timer /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now podman-health.timer
+#
+# Rootless containers: name their users after the script (and give each
+# lingering: loginctl enable-linger <user>), in a drop-in
+# (systemctl edit podman-health.service):
+#
+#   [Service]
+#   ExecStart=
+#   ExecStart=/usr/local/sbin/podman-health release wordfence
+
+[Unit]
+Description=Container health for node_exporter's textfile collector
+After=podman.socket
+
+[Service]
+Type=oneshot
+Environment=TEXTFILE_DIR=/var/lib/node_exporter/textfile_collector
+ExecStartPre=/usr/bin/mkdir -p ${TEXTFILE_DIR}
+ExecStart=/usr/local/sbin/podman-health
+TimeoutStartSec=50s

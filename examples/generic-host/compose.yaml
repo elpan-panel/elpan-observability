@@ -1,0 +1,88 @@
+# The generic agent: what to run on a host that is not an Elpan server so
+# that this central server watches it like one (README: "Monitoring a host
+# that is not an Elpan server"). Two containers, both on the host's network:
+#
+#   node        node_exporter on 127.0.0.1:9100: systemd units, the textfile
+#               collector (TEXTFILE_DIR), pressure, OOM kills, network
+#   otelcol     upstream otelcol-contrib: host metrics under the OTel names
+#               the rules read (system_filesystem_*, ...), node_exporter
+#               scraped as job "node" (up{job="node"} is the heartbeat), all
+#               pushed over OTLP/HTTP to ENDPOINT with the credential from
+#               ./obsctl enroll <id>
+#
+# On the host, as root, in a copy of this directory:
+#
+#   cp .env.example .env && chmod 0600 .env && $EDITOR .env
+#   mkdir -p /var/lib/node_exporter/textfile_collector
+#   docker compose up -d            # or: podman compose up -d
+#
+# Both run with SELinux labelling off (label=disable): node_exporter talks
+# to systemd over the D-Bus socket and both read the host's file systems,
+# which container_t may not. otelcol runs as root for its on-disk queue and
+# to stat every mount point; the host is mounted read-only.
+
+name: elpan-agent
+
+x-service: &service
+    restart: always
+    network_mode: host
+    pid: host
+    security_opt: [label=disable]
+
+services:
+    node:
+        <<: *service
+        image: docker.io/prom/node-exporter:v1.12.1
+        command:
+            - --path.rootfs=/host
+            - --web.listen-address=127.0.0.1:9100
+            - --web.disable-exporter-metrics
+            - --collector.disable-defaults
+            # the units' state (UnitFailed); every service unless narrowed,
+            # but not podman's health-check units (<container id>-<n>.service:
+            # a failing check fails one, ContainerUnhealthy says it)
+            - --collector.systemd
+            - --collector.systemd.unit-include=${SYSTEMD_UNIT_INCLUDE:-.+\.service}
+            - --collector.systemd.unit-exclude=[0-9a-f]{64}-[0-9a-f]+\.service${SYSTEMD_UNIT_EXCLUDE:+|$SYSTEMD_UNIT_EXCLUDE}
+            - --collector.systemd.enable-restarts-metrics
+            # what the host's own scripts write (container health, a job's
+            # last success): *.prom files in TEXTFILE_DIR
+            - --collector.textfile
+            - --collector.textfile.directory=/textfile
+            - --collector.pressure
+            - --collector.vmstat
+            - --collector.vmstat.fields=^oom_kill$$
+            - --collector.netdev
+            - --collector.netdev.device-exclude=^(lo|veth.*|podman.*|cni-.*|docker.*|br-.*)$$
+        volumes:
+            - /:/host:ro,rslave
+            # /proc and /sys explicitly: podman (through docker-compose) binds
+            # / without its submounts, so /host/proc would be empty
+            - /proc:/host/proc:ro
+            - /sys:/host/sys:ro
+            - /run/dbus/system_bus_socket:/var/run/dbus/system_bus_socket:ro
+            - ${TEXTFILE_DIR:-/var/lib/node_exporter/textfile_collector}:/textfile:ro
+        mem_limit: 64m
+
+    otelcol:
+        <<: *service
+        image: docker.io/otel/opentelemetry-collector-contrib:0.163.2
+        command: ["--config=/etc/otelcol/config.yaml"]
+        user: "0:0"
+        environment:
+            ENDPOINT: ${ENDPOINT:?set ENDPOINT in .env}
+            SERVER_ID: ${SERVER_ID:?set SERVER_ID in .env}
+            CREDENTIAL: ${CREDENTIAL:?set CREDENTIAL in .env}
+            HOST_NAME: ${HOST_NAME:?set HOST_NAME in .env}
+            TIER: ${TIER:-}
+        volumes:
+            - ./otelcol.yaml:/etc/otelcol/config.yaml:ro
+            - /:/hostfs:ro,rslave
+            - /proc:/hostfs/proc:ro
+            - /sys:/hostfs/sys:ro
+            - queue:/var/lib/otelcol/queue
+        mem_limit: 256m
+        depends_on: [node]
+
+volumes:
+    queue:
