@@ -304,7 +304,8 @@ class State:
                 return
             self.last_flush_reset = now()
         try:
-            urllib.request.urlopen(self.vm_url + "/internal/resetRollupResultCache", timeout=10).read()
+            # data makes it a POST: VictoriaMetrics refuses a GET since v1.158.0
+            urllib.request.urlopen(self.vm_url + "/internal/resetRollupResultCache", data=b"", timeout=10).read()
         except OSError as ex:
             log.warning("resetting VictoriaMetrics' cache: %s", ex)
 

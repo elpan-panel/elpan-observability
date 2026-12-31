@@ -111,6 +111,34 @@ groups:
         annotations:
           summary: "{{ $labels.elpan_server_id }}: {{ $value }} deferred messages in {{ $labels.mta }}"
 
+      # A delivery into a mailbox takes one LMTP process, and one that hangs
+      # keeps it. At the limit nobody on the server gets mail. Normal
+      # deliveries stay below a fifth of it.
+      - alert: MailDeliveryProcessesHigh
+        expr: elpan_dovecot_processes{service="lmtp"} / elpan_dovecot_process_limit{service="lmtp"} > 0.5
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value | humanizePercentage }} of the mail delivery processes are taken"
+          description: >-
+            Deliveries into some mailboxes probably hang; at 100% nobody on
+            the server gets mail. On the server: ps -o pid,etime,args -C lmtp
+            shows how long each has run. A restart of elpan-mail-local ends
+            them.
+      - alert: MailDeliveryProcessesHigh
+        expr: elpan_dovecot_processes{service="lmtp"} / elpan_dovecot_process_limit{service="lmtp"} > 0.9
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.elpan_server_id }}: {{ $value | humanizePercentage }} of the mail delivery processes are taken; mail to local mailboxes is about to stop"
+          description: >-
+            Deliveries into some mailboxes probably hang; at 100% nobody on
+            the server gets mail, and it waits in the queue. On the server:
+            ps -o pid,etime,args -C lmtp shows how long each has run. A
+            restart of elpan-mail-local ends them.
+
       - alert: MailLoggerDeadLetters
         expr: elpan_mail_logger_dead_letters > 0
         for: 1h

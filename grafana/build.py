@@ -648,6 +648,11 @@ def mail() -> Board:
                          q(f'sum(rate(dovecot_mail_deliveries_total{{{S}}}[5m]))', "deliveries", "C")], unit="ops"), 8, 8)
     b.add(ts("rspamd scan time", [q(f'max by (job) (rspamd_scan_time_average{{{S}}})', "{{job}}")], unit="s",
              desc="Several servers: the slowest."), 8, 8)
+    b.add(ts("Delivery processes", [
+        q(f'max(elpan_dovecot_processes{{{S},service="lmtp"}})', "in use"),
+        q(f'min(elpan_dovecot_process_limit{{{S},service="lmtp"}})', "limit", "B")],
+             desc="Dovecot's LMTP processes: a delivery that hangs keeps one, and at the limit nobody gets mail. "
+                  "Several servers: the fullest."), 8, 8, alerts="MailDeliveryProcessesHigh")
     b.row("Blocklists")
     b.add(dnsbl_matrix("DNSBL: addresses against the IP lists", "ip", "Address",
                        "An IPv6 address against a list that takes only IPv4 shows n/a."), 18, 8)

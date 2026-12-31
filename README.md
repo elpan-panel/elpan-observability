@@ -541,7 +541,11 @@ provider is down; the file shows how to hide the form once OIDC works.
 
 - `./obsctl ps`, `./obsctl logs [service]`, `./obsctl compose <anything>`.
 - **Upgrades**: bump the image tags in `compose.yaml` (they are pinned), then
-  `./obsctl up`. **Updating this repository** (`git pull`):
+  `./obsctl up`. VictoriaMetrics v1.158.0 and later write a different index:
+  an upgrade from v1.133.0 or later keeps all data searchable, but going back
+  afterwards hides what the newer version wrote, so take a snapshot (*Backups*)
+  before it; from a version older than v1.133.0, run v1.148.0 once in
+  between. **Updating this repository** (`git pull`):
   `./obsctl compose --profile tools build`, then `./obsctl up`, then
   `./obsctl compose restart caddy otelcol vmagent vmalert alertmanager`.
   Their configurations are mounted as single files, and `git pull` replaces
@@ -552,7 +556,7 @@ provider is down; the file shows how to hide the form once OIDC works.
   and Alertmanager to reload, and fails if one refuses (a rule that does not
   parse: `./obsctl check`); the running one keeps its old rules.
 - **Backups**: the `vm-data` volume (take a VictoriaMetrics snapshot first:
-  `curl http://127.0.0.1:8428/snapshot/create`), `grafana-data`, `state/`,
+  `curl -X POST http://127.0.0.1:8428/snapshot/create`), `grafana-data`, `state/`,
   `fleet.yaml`, `satellites.yaml`, `.env` and `local/`.
 - **Admin UIs**: VictoriaMetrics (`:8428/vmui`), vmalert (`:8880`) and
   Alertmanager (`:9093`) publish on `ADMIN_BIND` (127.0.0.1 by default);
